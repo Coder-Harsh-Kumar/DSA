@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Keep photo/video location info (GPS) after compression -->
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+    <!-- Android 12+: "Media management" special access, which the user can turn on in Settings so that
+         replacing photos and videos doesn't need a confirmation popup every time -->
+    <uses-permission
+        android:name="android.permission.MANAGE_MEDIA"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:allowBackup="false"

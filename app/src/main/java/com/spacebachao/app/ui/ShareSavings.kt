@@ -152,37 +152,40 @@ object ShareSavings {
         return bmp
     }
 
-    /** Same shapes as drawLogoMark() in Logo.kt. */
+    /** Same shapes and colours as drawLogoMark() in Logo.kt: dark tile, cyan → violet arrows, white line. */
     private fun drawLogo(c: Canvas, x: Float, y: Float, s: Float) {
-        val tile = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                x, y, x + s, y + s,
-                intArrayOf(0xFF6ACDF7.toInt(), 0xFF7B86F5.toInt(), 0xFF9C58F4.toInt()), null, Shader.TileMode.CLAMP,
-            )
-        }
+        val tile = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF111824.toInt() }
         c.drawRoundRect(RectF(x, y, x + s, y + s), s * 0.26f, s * 0.26f, tile)
-        val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, y, 0f, y + s * 0.55f, 0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+        val rimW = s * 0.012f
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF26344F.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = rimW
         }
-        c.drawRoundRect(RectF(x, y, x + s, y + s), s * 0.26f, s * 0.26f, gloss)
+        c.drawRoundRect(RectF(x + rimW / 2, y + rimW / 2, x + s - rimW / 2, y + s - rimW / 2), s * 0.26f, s * 0.26f, rim)
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
             style = Paint.Style.STROKE
-            strokeWidth = s * 0.075f
+            strokeWidth = s * 0.08f
             strokeCap = Paint.Cap.ROUND
         }
-        val cx = x + s / 2f
-        fun ln(x1: Float, y1: Float, x2: Float, y2: Float) = c.drawLine(x + x1 * s, y + y1 * s, x + x2 * s, y + y2 * s, line)
+        val arrow = Paint(line).apply {
+            shader = LinearGradient(
+                0f, y + 0.17f * s, 0f, y + 0.83f * s,
+                intArrayOf(0xFF5FD3F8.toInt(), 0xFF7B86F5.toInt(), 0xFFA25CF6.toInt()), null, Shader.TileMode.CLAMP,
+            )
+        }
+        fun ln(x1: Float, y1: Float, x2: Float, y2: Float, pt: Paint) = c.drawLine(x + x1 * s, y + y1 * s, x + x2 * s, y + y2 * s, pt)
         // Middle line
-        ln(0.27f, 0.5f, 0.73f, 0.5f)
+        ln(0.27f, 0.5f, 0.73f, 0.5f, line)
         // Top arrow pointing down
-        c.drawLine(cx, y + 0.17f * s, cx, y + 0.40f * s, line)
-        ln(0.38f, 0.29f, 0.5f, 0.41f)
-        ln(0.62f, 0.29f, 0.5f, 0.41f)
+        ln(0.5f, 0.17f, 0.5f, 0.40f, arrow)
+        ln(0.38f, 0.29f, 0.5f, 0.41f, arrow)
+        ln(0.62f, 0.29f, 0.5f, 0.41f, arrow)
         // Bottom arrow pointing up
-        c.drawLine(cx, y + 0.83f * s, cx, y + 0.60f * s, line)
-        ln(0.38f, 0.71f, 0.5f, 0.59f)
-        ln(0.62f, 0.71f, 0.5f, 0.59f)
+        ln(0.5f, 0.83f, 0.5f, 0.60f, arrow)
+        ln(0.38f, 0.71f, 0.5f, 0.59f, arrow)
+        ln(0.62f, 0.71f, 0.5f, 0.59f, arrow)
     }
 }
 

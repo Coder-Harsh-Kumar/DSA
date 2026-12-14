@@ -399,7 +399,7 @@ fun HomeScreen(
         if (showBanner) {
             AdBanner(Modifier.align(Alignment.BottomCenter))
         }
-        if (perFileOpen && hasSelection) {
+        if (perFileOpen && hasSelection && state.isPro) {
             PerFileQualitySheet(state, vm, onDismiss = { perFileOpen = false })
         }
 
@@ -714,9 +714,11 @@ private fun ActionPanel(state: UiState, vm: AppViewModel, onMinimize: () -> Unit
             )
         }
         QualitySlider(
-            state.quality,
+            state.effectiveQuality,
             onChange = { vm.setQuality(it) },
             modifier = Modifier.tourTarget("quality"),
+            locked = !state.isPro,
+            onLockedTap = { vm.openQualityPro() },
             onPerFile = onPerFile,
             perFileCount = state.fileQuality.size,
         )
@@ -843,7 +845,8 @@ private fun tourSteps(state: UiState, hasFiles: Boolean): List<TourStep> = build
             TourStep(
                 "quality",
                 "Quality",
-                "Slide to choose how much quality to keep for all selected files. Tap Per file to give one photo or video its own level.",
+                if (state.isPro) "Slide to choose how much quality to keep for all selected files. Tap Per file to give one photo or video its own level."
+                else "Free uses Balanced quality, which looks the same as the original. With Pro you can choose any level, also per file.",
             )
         )
         add(TourStep("estimate", "Size now and after", "How big the selected files are now, and about how big they'll be. Nothing changes until you tap Compress."))

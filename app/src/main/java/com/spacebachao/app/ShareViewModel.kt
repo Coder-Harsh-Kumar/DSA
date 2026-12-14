@@ -70,6 +70,8 @@ data class ShareState(
     val error: String? = null,
 ) {
     val totalSize: Long get() = items.sumOf { it.size }
+    /** Free always uses Balanced; choosing the quality is part of Pro. */
+    val effectiveQuality: Quality get() = if (tier == Tier.FREE) FREE_QUALITY else quality
     val savedBytes: Long get() = outputs.sumOf { (it.before - it.after).coerceAtLeast(0) }
 }
 
@@ -200,6 +202,7 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setQuality(level: Int) {
+        if (_state.value.tier == Tier.FREE) return
         val q = Quality.of(level)
         if (q == _state.value.quality) return
         _state.update { it.copy(quality = q) }
@@ -216,7 +219,7 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
         estimateJob = viewModelScope.launch(Dispatchers.IO) {
             delay(300)
             val st = _state.value
-            val e = runCatching { Estimator.estimate(ctx, st.items, st.quality, false, Mode.KEEP_BOTH) }.getOrNull()
+            val e = runCatching { Estimator.estimate(ctx, st.items, st.effectiveQuality, false, Mode.KEEP_BOTH) }.getOrNull()
             if (!isActive) return@launch
             _state.update { it.copy(estimate = e ?: it.estimate, estimating = false) }
         }
@@ -281,10 +284,10 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
             items = fit
             if (items.isEmpty()) return
         }
-        val quality = s.quality
+        val quality = s.effectiveQuality
         val strip = s.stripLocation
         val tier = s.tier
-        prefs.quality = quality
+        if (tier != Tier.FREE) prefs.quality = quality
         estimateJob?.cancel()
         _state.update { it.copy(running = true, index = 0, progress = -1f, outputs = emptyList(), error = null) }
         job = viewModelScope.launch(Dispatchers.IO) {

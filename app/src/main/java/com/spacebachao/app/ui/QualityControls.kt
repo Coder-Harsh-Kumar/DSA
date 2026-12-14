@@ -70,7 +70,7 @@ fun QualitySlider(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .border(1.dp, if (perFileCount > 0) p.gradB else p.border, RoundedCornerShape(10.dp))
-                        .clickable(onClick = onPerFile)
+                        .clickable(onClick = if (locked) onLockedTap else onPerFile)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -97,7 +97,7 @@ fun QualitySlider(
                 ) {
                     Icon(Icons.Filled.Lock, contentDescription = null, tint = p.gold, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Unlimited", style = MaterialTheme.typography.labelMedium, color = p.gold)
+                    Text("Pro", style = MaterialTheme.typography.labelMedium, color = p.gold, fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text(
@@ -153,7 +153,7 @@ fun QualitySlider(
         if (showDescription || locked) {
             Spacer(Modifier.height(6.dp))
             Text(
-                if (locked) "Balanced (75%) looks the same as the original. Unlimited lets you pick any level."
+                if (locked) "Free uses Balanced (75%), which looks the same as the original. Pro lets you choose any level."
                 else shown.description,
                 style = MaterialTheme.typography.bodySmall,
                 color = p.secondary,

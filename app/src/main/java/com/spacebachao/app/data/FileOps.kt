@@ -51,6 +51,13 @@ object FileOps {
         -1L
     }
 
+    /** Removes a file this app may already change (allowed earlier, or Media management is on). False if refused. */
+    fun deleteQuietly(resolver: ContentResolver, uri: Uri): Boolean = try {
+        resolver.delete(uri, null, null) > 0 || !exists(resolver, uri)
+    } catch (e: Exception) {
+        false
+    }
+
     fun exists(resolver: ContentResolver, uri: Uri): Boolean = try {
         resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { it.moveToFirst() } ?: false
     } catch (e: Exception) {

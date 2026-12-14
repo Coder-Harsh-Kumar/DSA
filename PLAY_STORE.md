@@ -5,10 +5,10 @@ Everything you need to copy-paste into Play Console.
 ---
 
 ## 1. Upload file
-- **File:** `StorageCompressor-3.1.0-signed.aab` (signed with your upload key)
+- **File:** `StorageCompressor-3.2.0-signed.aab` (signed with your upload key)
 - When Play Console asks about app signing, choose **"Use Google-generated key" (Play App Signing)**. Your `spacebachao-upload.jks` stays as the *upload* key.
 - **Package name:** `com.spacebachao.app` (can never change, users never see it)
-- **Version:** 3.1.0 (versionCode 32). Every new upload needs a higher versionCode.
+- **Version:** 3.2.0 (versionCode 33). Every new upload needs a higher versionCode.
 
 ---
 
@@ -30,7 +30,7 @@ The app shows how much space your photos and videos can give back. Tap "Select t
 • Photos: saved as modern HEIC, the format new phones use
 • Videos: H.265 compression with your phone's own hardware encoder
 • Scanned PDFs: rebuilt as clean, much smaller pages
-Move the quality slider (or give one file its own level) and see the size before and after, before anything changes.
+See the size before and after, before anything changes. With Pro, choose the quality yourself, even per file.
 
 ★ SEE THE QUALITY FOR YOURSELF
 After compressing, tap Compare on any photo: drag the line between before and after, and zoom right in.
@@ -58,7 +58,7 @@ Used and free space at a glance, with photos, videos, system and apps.
 
 ★ PLANS
 FREE: compress up to 10 GB, with ads (internet needed while compressing). Watch a short ad to get 1 GB more, up to twice a day.
-PRO (₹249 a year, about ₹21 a month): no limit, no ads, works offline. Cancel any time in Google Play.
+PRO (₹249 a year, about ₹21 a month): no limit, no ads, works offline, choose the quality yourself. Cancel any time in Google Play.
 
 **Category:** Tools
 **Tags:** Storage, File management, Photo compressor

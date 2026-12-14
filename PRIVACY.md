@@ -21,6 +21,7 @@ Pro users never see ads; the ads SDK is not started for them.
 | Photos and videos (READ_MEDIA_IMAGES, READ_MEDIA_VIDEO) | To find large photos and videos and compress them. This is the core function of the app. |
 | Photo/video location (ACCESS_MEDIA_LOCATION) | So that location information inside your photos and videos is kept after compression and is not lost. |
 | Permission to modify files (Android system popup) | To replace a file with its smaller version, only after you confirm. |
+| Media management (optional, Android 12+, you turn it on in Settings) | So Android doesn't ask before every batch. You can turn it off any time in Settings. |
 | PDF files you pick | Only the PDFs you choose yourself, to compress them. |
 | Internet (INTERNET, ACCESS_NETWORK_STATE) | Free plan only: to show ads, and to know whether Wi-Fi or mobile data is on. Your files are never sent anywhere. |
 

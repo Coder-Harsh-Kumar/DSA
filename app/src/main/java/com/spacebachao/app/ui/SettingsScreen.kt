@@ -138,10 +138,17 @@ fun SettingsScreen(state: UiState, vm: AppViewModel, onBack: () -> Unit) {
         SectionLabel("QUALITY")
         Group {
             Column(Modifier.padding(16.dp)) {
-                QualitySlider(state.quality, onChange = { vm.setQuality(it) }, showDescription = true)
+                QualitySlider(
+                    state.effectiveQuality,
+                    onChange = { vm.setQuality(it) },
+                    showDescription = true,
+                    locked = !state.isPro,
+                    onLockedTap = { vm.openQualityPro() },
+                )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Used for every selected file. On the Compress panel, Per file lets a photo or video have its own level.",
+                    if (state.isPro) "Used for every selected file. On the Compress panel, Per file lets a photo or video have its own level."
+                    else "Choosing the quality is part of Pro.",
                     style = MaterialTheme.typography.bodySmall,
                     color = p.tertiary,
                 )
@@ -159,6 +166,21 @@ fun SettingsScreen(state: UiState, vm: AppViewModel, onBack: () -> Unit) {
                     locked = d > state.tier.maxBinDays,
                     lockLabel = Tier.entries.firstOrNull { it.maxBinDays >= d }?.label,
                     onClick = { vm.setBinDays(d) },
+                )
+            }
+        }
+
+        if (state.mediaAccessSupported) {
+            SectionLabel("REPLACING FILES")
+            Group {
+                CheckRow(
+                    title = "Replace without popups",
+                    subtitle = if (state.mediaAccess) "On. Android won't ask before each batch."
+                    else "Off. Android asks before each batch. Tap to turn on Media management.",
+                    checked = state.mediaAccess,
+                    locked = false,
+                    lockLabel = null,
+                    onClick = { vm.openMediaAccessSettings() },
                 )
             }
         }

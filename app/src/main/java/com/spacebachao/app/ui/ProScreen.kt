@@ -103,7 +103,7 @@ fun ProScreen(state: UiState, paywall: Paywall, vm: AppViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            paywall.reason ?: "Free compresses up to ${FREE_LIMIT_BYTES.wholeGb()} with ads. Pro has no limit, no ads, and works offline.",
+            paywall.reason ?: "Free compresses up to ${FREE_LIMIT_BYTES.wholeGb()} with ads. Pro has no limit, no ads, works offline and lets you choose the quality.",
             style = MaterialTheme.typography.bodyLarge,
             color = if (paywall.reason != null) p.label else p.secondary,
         )
@@ -224,10 +224,7 @@ private fun features(): List<Feature> {
         ),
         Feature("Ads", each { if (it == Tier.FREE) Cell.Txt("With ads") else Cell.Txt("No ads") }),
         Feature("Works without internet", each { if (it == Tier.FREE) Cell.No else Cell.Yes }),
-        Feature("Quality slider, also per file", each { Cell.Yes }),
-        Feature("Size preview before compressing", each { Cell.Yes }),
-        Feature("Smart picks & duplicate finder", each { Cell.Yes }),
-        Feature("Bin with photo & video preview", each { Cell.Yes }),
+        Feature("Choose the quality, also per file", each { if (it == Tier.FREE) Cell.No else Cell.Yes }),
         Feature("You pay", each { if (it == Tier.FREE) Cell.Txt("Never") else Cell.Txt("Once a year") }),
     )
 }

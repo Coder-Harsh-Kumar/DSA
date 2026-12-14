@@ -89,6 +89,11 @@ class Prefs(context: Context) {
             .apply()
     }
 
+    /** Times the "Replace without popups" screen was shown (asked at most twice). */
+    var mediaAccessAsked: Int
+        get() = sp.getInt("mediaAccessAsked", 0)
+        set(value) = sp.edit().putInt("mediaAccessAsked", value).apply()
+
     /** The welcome slides were seen (later visits go straight to the permission page). */
     var welcomeSeen: Boolean
         get() = sp.getBoolean("welcomeSeen", false)

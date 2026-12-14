@@ -111,6 +111,9 @@ fun AppRoot(vm: AppViewModel) {
             } catch (e: Exception) {
                 vm.onDeleteRequestResult(false)
             }
+        } else {
+            // Android 10 has no such popup: the originals that couldn't be removed keep their place
+            vm.onDeleteRequestResult(false)
         }
     }
 
@@ -176,6 +179,13 @@ fun AppRoot(vm: AppViewModel) {
                     onOpenBin = { screen = Screen.BIN },
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onOpenDuplicates = { screen = Screen.DUPLICATES },
+                )
+            }
+            if (state.askMediaAccess) {
+                MediaAccessDialog(
+                    binDays = state.effectiveBinDays,
+                    onTurnOn = vm::openMediaAccess,
+                    onNotNow = vm::skipMediaAccess,
                 )
             }
             if (state.netPrompt) {

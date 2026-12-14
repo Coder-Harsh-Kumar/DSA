@@ -39,6 +39,7 @@ import com.spacebachao.app.data.SkipException
 import com.spacebachao.app.data.StorageBreakdown
 import com.spacebachao.app.data.StorageInfo
 import com.spacebachao.app.data.Tier
+import com.spacebachao.app.data.MediaAccess
 import com.spacebachao.app.engine.Estimate
 import com.spacebachao.app.engine.Estimator
 import com.spacebachao.app.engine.Potential
@@ -164,6 +165,11 @@ data class UiState(
     val writeRequest: List<Uri>? = null,
     /** Originals to delete after they were replaced by HEIC files (one system popup). */
     val deleteRequest: List<Uri>? = null,
+    /** Android 12+: "Media management" is on, so replacing files needs no popup. */
+    val mediaAccess: Boolean = false,
+    val mediaAccessSupported: Boolean = false,
+    /** Show the "Replace without popups" screen before the first batch. */
+    val askMediaAccess: Boolean = false,
     /** Save photos as HEIC (same quality, smaller). */
     val heic: Boolean = true,
     val heicSupported: Boolean = true,
@@ -179,12 +185,13 @@ data class UiState(
     val isPro: Boolean
         get() = tier != Tier.FREE
 
-    /** Quality from the slider (every plan). */
+    /** Free always uses Balanced; Pro uses the slider. */
     val effectiveQuality: Quality
-        get() = quality
+        get() = if (isPro) quality else FREE_QUALITY
 
-    /** The level a file will be compressed at: its own one, or the slider's. */
-    fun qualityFor(file: MediaFile): Quality = fileQuality[file.key]?.let { Quality.of(it) } ?: quality
+    /** The level a file will be compressed at: its own one (Pro), or the slider's. */
+    fun qualityFor(file: MediaFile): Quality =
+        if (!isPro) FREE_QUALITY else fileQuality[file.key]?.let { Quality.of(it) } ?: quality
     val effectiveBinDays: Int
         get() = if (binDays > tier.maxBinDays) tier.maxBinDays else binDays
 
@@ -310,8 +317,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 rewardsToday = prefs.rewardsToday,
             )
         }
-        // The plan decides the quality used, so the size estimate may change
+        // The plan decides the quality used, so the size estimate and "You can free up" may change
         if (_state.value.selected.isNotEmpty()) scheduleEstimate()
+        if (_state.value.images.isNotEmpty() || _state.value.videos.isNotEmpty()) recomputePotential()
     }
 
     init {
@@ -328,6 +336,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Permission + loading ----------
 
     fun onResume() {
+        refreshMediaAccess()
+        if (waitingForMediaAccess) {
+            // Back from Android's "Media management" page: carry on with the batch that was waiting
+            waitingForMediaAccess = false
+            continueAfterMediaAccess()
+        }
         updateTier()
         billing.connect()
         syncVault()
@@ -370,7 +384,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 Kind.VIDEO to allVideos.count { it.key in saved },
                 Kind.PDF to saved.count { it.startsWith("content://") },
             )
-            val potential = _state.value.let { s -> SavingsPotential.of(images + videos, s.quality, s.heic && s.heicSupported) }
+            val potential = _state.value.let { s -> SavingsPotential.of(images + videos, s.effectiveQuality, s.heic && s.heicSupported) }
             _state.update { s ->
                 val valid = (images + videos + s.pdfs).map { it.key }.toHashSet()
                 s.copy(
@@ -565,6 +579,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Main quality slider: used by every selected file that has no level of its own. */
     fun setQuality(level: Int) {
+        if (!_state.value.isPro) {
+            openQualityPro()
+            return
+        }
         val q = Quality.of(level)
         if (q == _state.value.quality) return
         prefs.quality = q
@@ -581,7 +599,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         potentialJob = viewModelScope.launch(Dispatchers.Default) {
             delay(200)
             val s = _state.value
-            val potential = SavingsPotential.of(s.images + s.videos, s.quality, s.heic && s.heicSupported)
+            val potential = SavingsPotential.of(s.images + s.videos, s.effectiveQuality, s.heic && s.heicSupported)
             _state.update { it.copy(potential = potential) }
         }
     }
@@ -591,7 +609,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val heic = s.heic && s.heicSupported
         val ranked = (s.images + s.videos)
-            .map { it to Potential.saving(it, s.quality, heic) }
+            .map { it to Potential.saving(it, s.effectiveQuality, heic) }
             .filter { it.second > 0L }
             .sortedByDescending { it.second }
             .take(BIGGEST_WINS)
@@ -614,6 +632,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Per file": give one file its own level, or null to make it follow the main slider again. */
     fun setFileQuality(key: String, level: Int?) {
+        if (!_state.value.isPro) {
+            openQualityPro()
+            return
+        }
         _state.update { s ->
             val map = if (level == null) s.fileQuality - key else s.fileQuality + (key to Quality.of(level).level)
             s.copy(fileQuality = map)
@@ -623,6 +645,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Apply to all": every selected file uses this level. */
     fun applyQualityToAll(level: Int) {
+        if (!_state.value.isPro) {
+            openQualityPro()
+            return
+        }
         val q = Quality.of(level)
         prefs.quality = q
         _state.update { it.copy(quality = q, fileQuality = emptyMap()) }
@@ -687,6 +713,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(paywall = Paywall(reason = reason, highlight = highlight)) }
 
     fun dismissPaywall() = _state.update { it.copy(paywall = null) }
+
+    /** Free uses Balanced (75%); picking another level is part of Pro. */
+    fun openQualityPro() = openPro(
+        "Free uses Balanced quality (75%), which looks the same as the original. Pro lets you choose any level, also per file.",
+        Tier.PRO,
+    )
 
     fun subscribe(activity: Activity, plan: ProPlan?) {
         if (plan == null || !billing.buy(activity, plan)) {
@@ -906,14 +938,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 
-    private fun launchCompress(items: List<MediaFile>) {
+    // ---------- Replacing files without Android's popups ----------
+
+    private var waitingForMediaAccess = false
+
+    private fun refreshMediaAccess() =
+        _state.update { it.copy(mediaAccess = MediaAccess.granted(ctx), mediaAccessSupported = MediaAccess.supported) }
+
+    /** "Turn on" on the Replace-without-popups screen: Android's Settings page with the switch. */
+    fun openMediaAccess() {
+        _state.update { it.copy(askMediaAccess = false) }
+        if (MediaAccess.open(ctx)) {
+            waitingForMediaAccess = pendingAction != null
+        } else {
+            continueAfterMediaAccess()
+        }
+    }
+
+    /** From Settings: open the page any time. */
+    fun openMediaAccessSettings() {
+        if (!MediaAccess.open(ctx)) toast("This phone doesn't have that setting")
+    }
+
+    /** "Not now": the batch goes ahead, with Android's popup this time. */
+    fun skipMediaAccess() {
+        _state.update { it.copy(askMediaAccess = false) }
+        continueAfterMediaAccess()
+    }
+
+    private fun continueAfterMediaAccess() {
+        val action = pendingAction as? PendingAction.Compress ?: return
+        pendingAction = null
+        launchCompress(action.items, askedAccess = true)
+    }
+
+    private fun launchCompress(items: List<MediaFile>, askedAccess: Boolean = false) {
         val s = _state.value
-        val heicOn = s.heic && s.heicSupported
-        // Photos that become new HEIC files don't modify the original, so they don't need this popup
-        val mediaUris = items
-            .filter { it.kind != Kind.PDF && !(it.kind == Kind.IMAGE && heicOn && FileOps.heicAllowedIn(it.relativePath)) }
-            .map { it.uri }
-        if (s.mode == Mode.REPLACE && Build.VERSION.SDK_INT >= 30 && mediaUris.isNotEmpty()) {
+        // Every photo and video that will be replaced (also those that become HEIC: their originals are removed
+        // at the end with this same permission, so there's no second popup)
+        val mediaUris = items.filter { it.kind != Kind.PDF }.map { it.uri }
+        val needsAccess = s.mode == Mode.REPLACE && Build.VERSION.SDK_INT >= 30 && mediaUris.isNotEmpty()
+        // Before the first batches, offer "Media management" once or twice, so Android stops asking every time
+        if (needsAccess && !askedAccess && MediaAccess.supported && !MediaAccess.granted(ctx) && prefs.mediaAccessAsked < 2) {
+            prefs.mediaAccessAsked = prefs.mediaAccessAsked + 1
+            pendingAction = PendingAction.Compress(items)
+            _state.update { it.copy(askMediaAccess = true) }
+            return
+        }
+        if (needsAccess) {
             // Android shows one system popup: "Allow Storage Compressor to modify these files?"
             pendingAction = PendingAction.Compress(items)
             _state.update { it.copy(writeRequest = mediaUris) }
@@ -943,14 +1015,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onDeleteRequestLaunched() = _state.update { it.copy(deleteRequest = null) }
 
     /** User answered "Allow Storage Compressor to delete these originals?" */
-    fun onDeleteRequestResult(granted: Boolean) {
+    fun onDeleteRequestResult(granted: Boolean, quiet: Boolean = false) {
         val ad = adAfterDeletePopup
         adAfterDeletePopup = false
         _state.update { it.copy(deleteRequest = null, adAfterJob = it.adAfterJob || ad) }
         val list = synchronized(pendingReplaces) { pendingReplaces.toList().also { pendingReplaces.clear() } }
         if (list.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            val undo = if (granted) list.filter { FileOps.exists(ctx.contentResolver, it.originalUri) } else list
+            // Any original that is still there keeps its place (the new copy is removed again)
+            val undo = list.filter { FileOps.exists(ctx.contentResolver, it.originalUri) }
             undo.forEach { undoReplace(it) }
             if (undo.isNotEmpty()) {
                 val undoneKeys = undo.map { it.key }.toSet()
@@ -975,10 +1048,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
-            toast(
-                if (undo.isEmpty()) "Done. ${list.size} photos are now HEIC."
-                else "Originals kept for ${undo.size} photos. Nothing changed for them."
-            )
+            if (undo.isNotEmpty()) toast("Originals kept for ${undo.size} photos. Nothing changed for them.")
+            else if (!quiet) toast("Done. ${list.size} photos are now HEIC.")
             refreshBinAndStorage()
             refresh()
         }
@@ -998,12 +1069,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun runCompress(items: List<MediaFile>) {
         val s = _state.value
         val mode = s.mode
-        val quality = s.effectiveQuality
-        val ownLevels = s.fileQuality
         val useBin = mode == Mode.REPLACE && s.effectiveBinDays > 0
         val hasLocation = s.hasLocation
         // Second, separate check: a modified copy only gets the free plan's limit
         val tier = if (Guard.trusted(ctx)) s.tier else Tier.FREE
+        // Free uses Balanced for every file; Pro uses the slider and Per file levels
+        val quality = if (tier == Tier.FREE) FREE_QUALITY else s.quality
+        val ownLevels = if (tier == Tier.FREE) emptyMap() else s.fileQuality
         val limit = if (tier == Tier.FREE) FREE_LIMIT_BYTES + prefs.freeBonus else tier.limitBytes
         val useHeic = s.heic && s.heicSupported
         val totals = items.groupingBy { it.kind }.eachCount()
@@ -1107,9 +1179,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // Free plan: one full-screen ad once the batch is done (after Android's delete popup, if any)
                 val showAd = tier == Tier.FREE && !cancelled && snapshot.any { it.status == ItemStatus.SAVED }
                 if (toDelete.isNotEmpty()) {
-                    // One system popup: "Allow Storage Compressor to delete these photos?"
                     adAfterDeletePopup = showAd
-                    _state.update { it.copy(deleteRequest = toDelete) }
+                    // The originals were already allowed to be changed when the batch started (or Media management
+                    // is on), so remove them here without a second popup. Android is asked only about any it refuses.
+                    val refused = toDelete.filterNot { FileOps.deleteQuietly(ctx.contentResolver, it) }
+                    if (refused.isEmpty()) onDeleteRequestResult(true, quiet = true)
+                    else _state.update { it.copy(deleteRequest = refused) }
                 } else if (showAd) {
                     _state.update { it.copy(adAfterJob = true) }
                 }
@@ -1396,3 +1471,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(ms))
     }
 }
+
+/** Quality used on the free plan (the slider is part of Pro). */
+val FREE_QUALITY: Quality = Quality.BALANCED

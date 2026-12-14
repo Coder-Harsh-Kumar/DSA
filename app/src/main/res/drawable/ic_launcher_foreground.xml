@@ -1,25 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Storage Compressor logo: two arrows pressing towards a line -->
+<!-- Storage Compressor logo: two arrows (cyan to violet) pressing towards a white line -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
         android:pathData="M37.4,54 L70.6,54"
-        android:strokeWidth="5.4"
+        android:strokeWidth="5.8"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M54,30.2 L54,46.8 M45.4,38.9 L54,47.5 L62.6,38.9"
-        android:strokeWidth="5.4"
-        android:strokeColor="#FFFFFFFF"
+        android:pathData="M54,30.2 L54,46.8 M45.4,38.9 L54,47.5 L62.6,38.9 M54,77.8 L54,61.2 M45.4,69.1 L54,60.5 L62.6,69.1"
+        android:strokeWidth="5.8"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M54,77.8 L54,61.2 M45.4,69.1 L54,60.5 L62.6,69.1"
-        android:strokeWidth="5.4"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="30"
+                android:endX="54"
+                android:endY="78">
+                <item android:offset="0" android:color="#FF5FD3F8" />
+                <item android:offset="0.5" android:color="#FF7B86F5" />
+                <item android:offset="1" android:color="#FFA25CF6" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>

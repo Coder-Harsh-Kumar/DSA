@@ -170,7 +170,13 @@ private fun SetupView(s: ShareState, vm: ShareViewModel, onOpenPro: () -> Unit) 
     }
     Spacer(Modifier.height(14.dp))
     GlassCard {
-        QualitySlider(s.quality, vm::setQuality, showDescription = true)
+        QualitySlider(
+            s.effectiveQuality,
+            vm::setQuality,
+            showDescription = true,
+            locked = s.tier == Tier.FREE,
+            onLockedTap = onOpenPro,
+        )
         Spacer(Modifier.height(12.dp))
         EstimateRow(s.estimate, s.estimating, s.totalSize)
         Spacer(Modifier.height(12.dp))
