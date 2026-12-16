@@ -111,7 +111,10 @@ data class UiState(
     val selected: Set<String> = emptySet(),
     val tab: Kind = Kind.IMAGE,
     val mode: Mode = Mode.REPLACE,
+    /** Pro's own level from the slider (used when [smart] is off). */
     val quality: Quality = Quality.BALANCED,
+    /** Smart quality: each file gets the smallest size that still looks the same. Always on for Free. */
+    val smart: Boolean = true,
     /** Files given their own quality (key → level) with the "Per file" button; the rest use [quality]. */
     val fileQuality: Map<String, Int> = emptyMap(),
     val binDays: Int = Tier.FREE.maxBinDays,
@@ -185,13 +188,13 @@ data class UiState(
     val isPro: Boolean
         get() = tier != Tier.FREE
 
-    /** Free always uses Balanced; Pro uses the slider. */
+    /** Free always uses Smart; Pro uses Smart or its own level. */
     val effectiveQuality: Quality
-        get() = if (isPro) quality else FREE_QUALITY
+        get() = if (!isPro || smart) FREE_QUALITY else quality
 
-    /** The level a file will be compressed at: its own one (Pro), or the slider's. */
+    /** The level a file will be compressed at: its own one (Pro), or the main setting. */
     fun qualityFor(file: MediaFile): Quality =
-        if (!isPro) FREE_QUALITY else fileQuality[file.key]?.let { Quality.of(it) } ?: quality
+        if (!isPro) FREE_QUALITY else fileQuality[file.key]?.let { Quality.of(it) } ?: effectiveQuality
     val effectiveBinDays: Int
         get() = if (binDays > tier.maxBinDays) tier.maxBinDays else binDays
 
@@ -243,6 +246,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         UiState(
             mode = prefs.mode,
             quality = prefs.quality,
+            smart = prefs.smartQuality,
             binDays = prefs.binDays,
             paidTier = prefs.paidTier,
             devBuild = BuildConfig.DEV_PRO,
@@ -584,9 +588,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val q = Quality.of(level)
-        if (q == _state.value.quality) return
+        if (q.isSmart) {
+            setSmart(true)
+            return
+        }
+        if (q == _state.value.quality && !_state.value.smart) return
         prefs.quality = q
-        _state.update { it.copy(quality = q) }
+        prefs.smartQuality = false
+        _state.update { it.copy(quality = q, smart = false) }
+        scheduleEstimate()
+        recomputePotential()
+    }
+
+    /** Pro: Smart quality on, or the slider's own level. */
+    fun setSmart(on: Boolean) {
+        if (!_state.value.isPro) {
+            openQualityPro()
+            return
+        }
+        if (on == _state.value.smart) return
+        prefs.smartQuality = on
+        _state.update { it.copy(smart = on) }
         scheduleEstimate()
         recomputePotential()
     }
@@ -643,16 +665,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         scheduleEstimate()
     }
 
-    /** "Apply to all": every selected file uses this level. */
+    /** "Apply to all": every selected file uses this level (0 = Smart). */
     fun applyQualityToAll(level: Int) {
         if (!_state.value.isPro) {
             openQualityPro()
             return
         }
         val q = Quality.of(level)
-        prefs.quality = q
-        _state.update { it.copy(quality = q, fileQuality = emptyMap()) }
+        if (q.isSmart) {
+            prefs.smartQuality = true
+            _state.update { it.copy(smart = true, fileQuality = emptyMap()) }
+        } else {
+            prefs.quality = q
+            prefs.smartQuality = false
+            _state.update { it.copy(quality = q, smart = false, fileQuality = emptyMap()) }
+        }
         scheduleEstimate()
+        recomputePotential()
     }
 
     fun setBinDays(days: Int) {
@@ -714,9 +743,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissPaywall() = _state.update { it.copy(paywall = null) }
 
-    /** Free uses Balanced (75%); picking another level is part of Pro. */
+    /** Free uses Smart quality; choosing the level yourself is part of Pro. */
     fun openQualityPro() = openPro(
-        "Free uses Balanced quality (75%), which looks the same as the original. Pro lets you choose any level, also per file.",
+        "Free uses Smart quality: every file gets the smallest size that still looks the same. " +
+            "With Pro you can also choose the quality yourself, even per file, for example to make a file as small as possible.",
         Tier.PRO,
     )
 
@@ -1074,7 +1104,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Second, separate check: a modified copy only gets the free plan's limit
         val tier = if (Guard.trusted(ctx)) s.tier else Tier.FREE
         // Free uses Balanced for every file; Pro uses the slider and Per file levels
-        val quality = if (tier == Tier.FREE) FREE_QUALITY else s.quality
+        val quality = if (tier == Tier.FREE) FREE_QUALITY else s.effectiveQuality
         val ownLevels = if (tier == Tier.FREE) emptyMap() else s.fileQuality
         val limit = if (tier == Tier.FREE) FREE_LIMIT_BYTES + prefs.freeBonus else tier.limitBytes
         val useHeic = s.heic && s.heicSupported
@@ -1472,5 +1502,5 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** Quality used on the free plan (the slider is part of Pro). */
-val FREE_QUALITY: Quality = Quality.BALANCED
+/** Quality used on the free plan: Smart (choosing a level yourself is part of Pro). */
+val FREE_QUALITY: Quality = Quality.SMART

@@ -3,4 +3,5 @@
      made by "Compress & share" (both in the app's cache, nothing else). -->
 <paths>
     <cache-path name="share" path="share/" />
+    <cache-path name="enhance" path="enhance/" />
 </paths>

@@ -176,6 +176,8 @@ private fun SetupView(s: ShareState, vm: ShareViewModel, onOpenPro: () -> Unit) 
             showDescription = true,
             locked = s.tier == Tier.FREE,
             onLockedTap = onOpenPro,
+            customLevel = s.quality.level,
+            onSmart = vm::setSmart,
         )
         Spacer(Modifier.height(12.dp))
         EstimateRow(s.estimate, s.estimating, s.totalSize)

@@ -5,10 +5,10 @@ Everything you need to copy-paste into Play Console.
 ---
 
 ## 1. Upload file
-- **File:** `StorageCompressor-3.2.0-signed.aab` (signed with your upload key)
+- **File:** `StorageCompressor-3.3.0-signed.aab` (signed with your upload key)
 - When Play Console asks about app signing, choose **"Use Google-generated key" (Play App Signing)**. Your `spacebachao-upload.jks` stays as the *upload* key.
 - **Package name:** `com.spacebachao.app` (can never change, users never see it)
-- **Version:** 3.2.0 (versionCode 33). Every new upload needs a higher versionCode.
+- **Version:** 3.3.0 (versionCode 34). Every new upload needs a higher versionCode.
 
 ---
 
@@ -26,14 +26,18 @@ Phone full again? Storage Compressor shrinks your photos, videos and scanned PDF
 ★ FREE UP GIGABYTES IN ONE TAP
 The app shows how much space your photos and videos can give back. Tap "Select the biggest wins" and compress the files that free the most space first.
 
-★ SAME QUALITY, MUCH LESS SPACE
+★ SMART QUALITY: SAME LOOK, MUCH LESS SPACE
+Smart quality tests every photo with your phone's own encoder and picks the smallest size at which it still looks exactly the same, even when you zoom in.
 • Photos: saved as modern HEIC, the format new phones use
-• Videos: H.265 compression with your phone's own hardware encoder
+• Videos: H.265 with your phone's own hardware encoder, at a size made for their resolution
 • Scanned PDFs: rebuilt as clean, much smaller pages
 See the size before and after, before anything changes. With Pro, choose the quality yourself, even per file.
 
+★ ENHANCE TO 4K HDR
+Pick any photo and get a sharp, bright 4K HDR version, made right on your phone. Your original stays as it is.
+
 ★ SEE THE QUALITY FOR YOURSELF
-After compressing, tap Compare on any photo: drag the line between before and after, and zoom right in.
+After compressing, tap Compare on any photo: drag the line between before and after, and zoom in up to 12x to see every pixel.
 
 ★ COMPRESS & SHARE
 Sending a big video on WhatsApp or by email? Share it to "Compress & share" from any app and send a small copy instead. Your original stays untouched, and the location can be removed from the copy.

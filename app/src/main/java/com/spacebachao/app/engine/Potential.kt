@@ -34,7 +34,7 @@ data class SavingsPotential(val bytes: Long = 0L, val photos: Int = 0, val video
  */
 object Potential {
     fun after(f: MediaFile, q: Quality, heic: Boolean): Long {
-        val level = q.level / 100.0
+        val level = q.nominal / 100.0
         return when (f.kind) {
             Kind.IMAGE -> {
                 val px = f.width.toLong() * f.height.toLong()
@@ -49,8 +49,13 @@ object Potential {
                 val dur = f.durationMs
                 if (dur <= 0L) return (f.size * 0.6).toLong()
                 val bitrate = f.size * 8_000.0 / dur // bits per second
-                // Same idea as the video engine: a share of the original bitrate, never below a floor
-                val target = maxOf(bitrate * q.hevcRatio, 1_200_000.0 * (0.4 + level))
+                // Same idea as the video engine: Smart = a size made for the resolution; a level = a share of the
+                // original bitrate, never below a floor
+                val target = if (q.isSmart) {
+                    VideoCompressor.smartGuess(bitrate.toLong(), f.width, f.height)
+                } else {
+                    maxOf(bitrate * q.hevcRatio, 1_200_000.0 * (0.4 + level))
+                }
                 minOf(f.size, (target * dur / 8_000).toLong())
             }
             Kind.PDF -> (f.size * 0.5).toLong()

@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.spacebachao.app.ui.theme.LocalPalette
 import com.spacebachao.app.ui.theme.Palette
 
@@ -152,6 +153,22 @@ fun Wordmark(style: TextStyle, modifier: Modifier = Modifier) {
     )
 }
 
+
+/** "Storage" over "Compressor", next to the logo in the top row. */
+@Composable
+fun BrandLockup(modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    val style = MaterialTheme.typography.headlineSmall.copy(fontSize = 19.sp, lineHeight = 20.sp, letterSpacing = (-0.3).sp)
+    Column(modifier) {
+        Text("Storage", style = style, color = p.label, maxLines = 1, softWrap = false)
+        Text(
+            buildAnnotatedString { withStyle(SpanStyle(brush = Brush.linearGradient(p.brand))) { append("Compressor") } },
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
 
 /** Segmented control with a sliding gradient pill. */
 @Composable
@@ -342,12 +359,17 @@ fun LargeTitle(
             if (onBack != null) {
                 GlassIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Back", onBack)
             }
-            if (brand) AppLogo(40.dp)
-            Spacer(Modifier.weight(1f))
+            if (brand) {
+                // Logo and name together on the top row, like an app bar
+                AppLogo(40.dp)
+                BrandLockup(Modifier.weight(1f))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             actions()
         }
         if (brand) {
-            Wordmark(MaterialTheme.typography.headlineMedium, Modifier.padding(top = 12.dp, bottom = 16.dp))
+            Spacer(Modifier.height(18.dp))
         } else {
             Text(
                 title,

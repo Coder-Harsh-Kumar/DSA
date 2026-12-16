@@ -19,3 +19,10 @@
     public static int w(...);
     public static int e(...);
 }
+
+# ----- LiteRT (AI Enhance) -----
+# The native code finds these classes and methods by name, so they keep their names.
+-keep class org.tensorflow.lite.** { *; }
+-keep interface org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**
+-dontwarn com.google.ai.edge.litert.**

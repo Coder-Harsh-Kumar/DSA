@@ -29,8 +29,11 @@ object ImageCompressor {
 
     private const val MAX_PIXELS = 64_000_000L
 
-    /** Photos with hidden extras inside (motion video, depth). These are left alone. */
-    private val SPECIAL_XMP = listOf("MotionPhoto", "MicroVideo", "GDepth", "GImage", "GContainer")
+    /**
+     * Photos with hidden extras inside (motion video, depth, Ultra HDR gain map). These are left alone, so their
+     * effects and HDR brightness are never lost.
+     */
+    private val SPECIAL_XMP = listOf("MotionPhoto", "MicroVideo", "GDepth", "GImage", "GContainer", "hdrgm")
 
     private val EXIF_TAGS = listOf(
         ExifInterface.TAG_DATETIME,
@@ -80,8 +83,14 @@ object ImageCompressor {
     fun compress(context: Context, file: MediaFile, readUri: Uri, quality: Quality, out: File, stamp: String? = null) {
         val (srcExif, bitmap) = prepare(context, file, readUri, quality.maxLongSide)
         try {
+            // Smart: the lowest level at which this photo still looks the same
+            val level = if (quality.isSmart) {
+                runCatching { SmartQuality.jpegLevel(bitmap) }.getOrDefault(quality.jpegQuality)
+            } else {
+                quality.jpegQuality
+            }
             FileOutputStream(out).use { os ->
-                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, quality.jpegQuality, os)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, level, os)) {
                     throw IOException("Photo could not be encoded")
                 }
             }
@@ -130,8 +139,14 @@ object ImageCompressor {
                 else -> return false // mirrored photos stay JPEG
             }
             val exifBlock = buildExifBlock(context, srcExif, file.dateTakenMs, stamp)
+            // Smart: the lowest level at which this photo still looks the same (measured with this phone's encoder)
+            val level = if (quality.isSmart) {
+                runCatching { SmartQuality.heicLevel(context, bitmap) }.getOrDefault(quality.heicQuality)
+            } else {
+                quality.heicQuality
+            }
             val writer = HeifWriter.Builder(out.absolutePath, bitmap.width, bitmap.height, HeifWriter.INPUT_MODE_BITMAP)
-                .setQuality(quality.heicQuality)
+                .setQuality(level)
                 .setRotation(rotation)
                 .setGridEnabled(true)
                 .setMaxImages(1)
@@ -161,7 +176,7 @@ object ImageCompressor {
             ?: throw SkipException("Could not open this photo")
         val xmp = srcExif.getAttribute(ExifInterface.TAG_XMP)
         if (xmp != null && SPECIAL_XMP.any { xmp.contains(it) }) {
-            throw SkipException("Motion/Portrait photo, left as is")
+            throw SkipException("Motion, portrait or HDR photo, left as is")
         }
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

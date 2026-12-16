@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -43,8 +44,11 @@ import com.spacebachao.app.ui.theme.LocalPalette
 import kotlin.math.roundToInt
 
 /**
- * "How much quality to keep": 10% to 95% in steps of 5, for all selected files. [onPerFile] shows a
- * "Per file" button that opens a sheet to give single files their own level.
+ * Quality for the selected files.
+ * - Smart (default, the only choice on Free): every file gets the smallest size that still looks the same.
+ * - Custom (Pro): a level from 10% to 95% for all selected files; [onPerFile] opens a sheet to give single
+ *   files their own level.
+ * [quality] is what will be used (Smart or a level); [customLevel] is where the slider sits in Custom.
  */
 @Composable
 fun QualitySlider(
@@ -56,21 +60,24 @@ fun QualitySlider(
     showDescription: Boolean = false,
     onPerFile: (() -> Unit)? = null,
     perFileCount: Int = 0,
+    customLevel: Int = if (quality.isSmart) Quality.BALANCED.level else quality.level,
+    onSmart: ((Boolean) -> Unit)? = null,
 ) {
     val p = LocalPalette.current
-    var value by remember { mutableFloatStateOf(quality.level.toFloat()) }
-    LaunchedEffect(quality.level) { value = quality.level.toFloat() }
+    val smart = locked || quality.isSmart
+    var value by remember { mutableFloatStateOf(customLevel.toFloat()) }
+    LaunchedEffect(customLevel) { value = customLevel.toFloat() }
     val shown = Quality.of(value.roundToInt())
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Quality", style = MaterialTheme.typography.titleSmall, color = p.label)
-            if (onPerFile != null) {
+            if (onPerFile != null && !locked) {
                 Spacer(Modifier.width(8.dp))
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .border(1.dp, if (perFileCount > 0) p.gradB else p.border, RoundedCornerShape(10.dp))
-                        .clickable(onClick = if (locked) onLockedTap else onPerFile)
+                        .clickable(onClick = onPerFile)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -84,43 +91,68 @@ fun QualitySlider(
                 }
             }
             Spacer(Modifier.weight(1f))
-            Text("${shown.level}%", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = p.label)
-            Spacer(Modifier.width(8.dp))
             if (locked) {
+                // Free: Smart is on; choosing the level yourself is Pro
+                ModeChip("Smart", selected = true, onClick = onLockedTap)
+                Spacer(Modifier.width(6.dp))
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(p.gold.copy(alpha = 0.14f))
                         .clickable(onClick = onLockedTap)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.Lock, contentDescription = null, tint = p.gold, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Pro", style = MaterialTheme.typography.labelMedium, color = p.gold, fontWeight = FontWeight.Bold)
+                    Text("Custom · Pro", style = MaterialTheme.typography.labelMedium, color = p.gold, fontWeight = FontWeight.Bold)
                 }
             } else {
-                Text(
-                    shown.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = p.accentLight,
-                    modifier = Modifier
-                        .widthIn(min = 76.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(p.gradB.copy(alpha = 0.16f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                    textAlign = TextAlign.Center,
+                ModeChip("Smart", selected = smart, onClick = { onSmart?.invoke(true) })
+                Spacer(Modifier.width(6.dp))
+                ModeChip(
+                    if (smart) "Custom" else "${shown.level}%",
+                    selected = !smart,
+                    onClick = { if (smart) onChange(shown.level) },
                 )
             }
         }
-        Box {
+        if (smart) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(p.card2)
+                    .border(1.dp, p.border, RoundedCornerShape(12.dp))
+                    .then(if (locked) Modifier.clickable(onClick = onLockedTap) else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Every photo and video gets the smallest size at which it still looks exactly the same.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.secondary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            if (locked && showDescription) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "With Pro you can also choose the quality yourself, even per file.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.tertiary,
+                )
+            }
+        } else {
             Slider(
                 value = value,
                 onValueChange = {
                     value = it
                     onChange(it.roundToInt())
                 },
-                enabled = !locked,
                 valueRange = Quality.MIN.toFloat()..Quality.MAX.toFloat(),
                 steps = (Quality.MAX - Quality.MIN) / Quality.STEP - 1,
                 colors = SliderDefaults.colors(
@@ -129,37 +161,41 @@ fun QualitySlider(
                     inactiveTrackColor = p.track,
                     activeTickColor = Color.Transparent,
                     inactiveTickColor = Color.Transparent,
-                    disabledThumbColor = p.tertiary,
-                    disabledActiveTrackColor = p.tertiary,
-                    disabledInactiveTrackColor = p.track,
-                    disabledActiveTickColor = Color.Transparent,
-                    disabledInactiveTickColor = Color.Transparent,
                 ),
                 modifier = Modifier.height(36.dp),
             )
-            // A locked slider still reacts to a tap: it explains how to unlock it
-            if (locked) {
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .clickable(onClick = onLockedTap)
-                )
+            Row {
+                Text("Smaller file", style = MaterialTheme.typography.labelSmall, color = p.tertiary, modifier = Modifier.weight(1f))
+                Text(shown.label, style = MaterialTheme.typography.labelSmall, color = p.accentLight)
+                Spacer(Modifier.weight(1f))
+                Text("Better quality", style = MaterialTheme.typography.labelSmall, color = p.tertiary)
+            }
+            if (showDescription) {
+                Spacer(Modifier.height(6.dp))
+                Text(shown.description, style = MaterialTheme.typography.bodySmall, color = p.secondary)
             }
         }
-        Row {
-            Text("Smaller file", style = MaterialTheme.typography.labelSmall, color = p.tertiary, modifier = Modifier.weight(1f))
-            Text("Better quality", style = MaterialTheme.typography.labelSmall, color = p.tertiary)
-        }
-        if (showDescription || locked) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (locked) "Free uses Balanced (75%), which looks the same as the original. Pro lets you choose any level."
-                else shown.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = p.secondary,
-            )
-        }
     }
+}
+
+/** Small pill: Smart / Custom. */
+@Composable
+private fun ModeChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = if (selected) p.background else p.secondary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .widthIn(min = 56.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) p.label else p.card2)
+            .border(1.dp, if (selected) p.label else p.border, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
 }
 
 /** Before → after sizes for the selection (MB or KB, whichever reads better). Layout never jumps. */

@@ -144,11 +144,13 @@ fun SettingsScreen(state: UiState, vm: AppViewModel, onBack: () -> Unit) {
                     showDescription = true,
                     locked = !state.isPro,
                     onLockedTap = { vm.openQualityPro() },
+                    customLevel = state.quality.level,
+                    onSmart = { vm.setSmart(it) },
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (state.isPro) "Used for every selected file. On the Compress panel, Per file lets a photo or video have its own level."
-                    else "Choosing the quality is part of Pro.",
+                    else "Choosing the quality yourself is part of Pro.",
                     style = MaterialTheme.typography.bodySmall,
                     color = p.tertiary,
                 )
@@ -212,6 +214,16 @@ fun SettingsScreen(state: UiState, vm: AppViewModel, onBack: () -> Unit) {
                 lockLabel = null,
                 onClick = { ShareSavings.shareApp(context) },
             )
+            var privacyOpen by remember { mutableStateOf(false) }
+            if (privacyOpen) PrivacyPolicyDialog(onDismiss = { privacyOpen = false })
+            CheckRow(
+                title = "Privacy policy",
+                subtitle = "What the app uses and why, in plain words",
+                checked = false,
+                locked = false,
+                lockLabel = null,
+                onClick = { privacyOpen = true },
+            )
         }
 
         SectionLabel("SECURITY")
@@ -224,7 +236,7 @@ fun SettingsScreen(state: UiState, vm: AppViewModel, onBack: () -> Unit) {
                         "The internet is only used for ads on the free plan.\n" +
                         "• Paid plans are checked against Google Play and a key stored in your phone's secure chip.\n" +
                         "• Compression runs on your phone's own chip.\n" +
-                        "• Dates, locations and camera info are kept.\n" +
+                        "• Each file's date, place and camera details stay the same as the original.\n" +
                         "• Motion and portrait photos are skipped so their effects never break.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = p.secondary,

@@ -58,15 +58,23 @@ val PLAN_TIERS = listOf(Tier.FREE, Tier.PRO)
 data class CouponGrant(val hash: String, val tier: Tier, val until: Long)
 
 /**
- * How much quality to keep, from 10% to 95% (in steps of 5), on every plan. A file can also have its own level.
- * Each engine setting follows the level smoothly. Below 50%, photos also get a smaller resolution.
+ * How much quality to keep. [SMART] (the default, and the only choice on Free) finds, for each photo, the
+ * smallest size that still looks the same (see SmartQuality); videos get a size made for how big they are.
+ * Pro can instead pick a level from 10% to 95% (in steps of 5), also per file. Below 50%, photos also get a
+ * smaller resolution.
  */
 data class Quality(val level: Int) {
-    private val l: Int get() = level.coerceIn(MIN, MAX)
+    val isSmart: Boolean get() = level == SMART_LEVEL
+
+    /** Level the engine settings follow. Smart uses Balanced for anything it doesn't decide itself (PDFs). */
+    private val l: Int get() = if (isSmart) SMART_FALLBACK else level.coerceIn(MIN, MAX)
+
+    /** Level for quick guesses (Home's "You can free up"): Smart usually lands about here. */
+    val nominal: Int get() = if (isSmart) SMART_NOMINAL else l
 
     val jpegQuality: Int get() = (l + 8).coerceIn(35, 95)
     val heicQuality: Int get() = l.coerceIn(20, 95)
-    val hevcRatio: Double get() = 0.10 + 0.50 * (l / 100.0).pow(1.5)
+    val hevcRatio: Double get() = 0.10 + 0.50 * (nominal / 100.0).pow(1.5)
     val avcRatio: Double get() = (hevcRatio + 0.22).coerceAtMost(0.85)
     val floorFactor: Double get() = 0.3 + l / 100.0
     val pdfDpi: Int get() = 60 + (l * 1.2).roundToInt()
@@ -77,6 +85,7 @@ data class Quality(val level: Int) {
 
     val label: String
         get() = when {
+            isSmart -> "Smart"
             l >= 88 -> "High quality"
             l >= 65 -> "Balanced"
             l >= 40 -> "Max saving"
@@ -85,6 +94,7 @@ data class Quality(val level: Int) {
 
     val description: String
         get() = when {
+            isSmart -> "Each file gets the smallest size that still looks exactly the same"
             l >= 88 -> "Looks identical, even when zoomed in"
             l >= 65 -> "No visible difference, great savings"
             l >= 50 -> "Big savings, slight softness when zoomed in"
@@ -95,9 +105,14 @@ data class Quality(val level: Int) {
         const val MIN = 10
         const val MAX = 95
         const val STEP = 5
+        const val SMART_LEVEL = 0
+        private const val SMART_FALLBACK = 75
+        private const val SMART_NOMINAL = 62
 
-        fun of(level: Int): Quality = Quality(((level + STEP / 2) / STEP * STEP).coerceIn(MIN, MAX))
+        fun of(level: Int): Quality =
+            if (level == SMART_LEVEL) SMART else Quality(((level + STEP / 2) / STEP * STEP).coerceIn(MIN, MAX))
 
+        val SMART = Quality(SMART_LEVEL)
         val HIGH = of(90)
         val BALANCED = of(75)
         val MAX_SAVING = of(50)

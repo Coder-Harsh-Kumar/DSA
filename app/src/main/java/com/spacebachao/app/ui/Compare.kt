@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -69,11 +70,24 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
-/** What "Compare" shows: the original and the compressed version of one photo. */
-data class CompareItem(val name: String, val beforeRef: String, val afterRef: String, val beforeSize: Long, val afterSize: Long)
+/** What "Compare" shows: two versions of one photo (original and compressed, or original and enhanced). */
+data class CompareItem(
+    val name: String,
+    val beforeRef: String,
+    val afterRef: String,
+    val beforeSize: Long,
+    val afterSize: Long,
+    /** Line under the name; null = "X → Y · N% smaller". */
+    val subtitle: String? = null,
+    val beforeLabel: String = "Before",
+    val afterLabel: String = "After",
+)
 
-/** Reads a photo for the compare view: a content uri or a file path (Bin copy), at most [maxSide] pixels. */
-private fun loadPreview(context: Context, ref: String, maxSide: Int): ImageBitmap? = runCatching {
+/**
+ * Reads a photo for the compare view: a content uri or a file path (Bin copy), at most [maxSide] pixels.
+ * [hardware] keeps the pixels in graphics memory, so the full-detail version doesn't use the app's memory.
+ */
+private fun loadPreview(context: Context, ref: String, maxSide: Int, hardware: Boolean = false): ImageBitmap? = runCatching {
     val source = if (ref.startsWith("content://") || ref.startsWith("file://")) {
         ImageDecoder.createSource(context.contentResolver, Uri.parse(ref))
     } else {
@@ -84,14 +98,20 @@ private fun loadPreview(context: Context, ref: String, maxSide: Int): ImageBitma
         val h = info.size.height
         val scale = maxSide.toFloat() / maxOf(w, h)
         if (scale < 1f) decoder.setTargetSize((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1))
-        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.allocator = if (hardware) ImageDecoder.ALLOCATOR_HARDWARE else ImageDecoder.ALLOCATOR_SOFTWARE
     }
     bmp.asImageBitmap()
 }.getOrNull()
 
+/** Quick previews first; the full-detail versions (up to this size) once the user zooms in. */
+private const val PREVIEW_SIDE = 2048
+private const val DETAIL_SIDE = 4096
+private const val MAX_ZOOM = 12f
+
 /**
- * Before / after: both versions on top of each other, the compressed one shown right of a divider that can be
- * dragged. Pinch or double-tap to zoom in (both move together), so the detail can be checked closely.
+ * Before / after: both versions on top of each other, the second one shown right of a divider that can be
+ * dragged. Pinch (around the fingers) or double-tap to zoom in, up to 12x; both move together. When zoomed in,
+ * the photos are reloaded at full detail, so every pixel can be checked.
  */
 @Composable
 fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
@@ -100,13 +120,31 @@ fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
     var before by remember { mutableStateOf<ImageBitmap?>(null) }
     var after by remember { mutableStateOf<ImageBitmap?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var detailWanted by remember { mutableStateOf(false) }
+    var detailLoaded by remember { mutableStateOf(false) }
     LaunchedEffect(item) {
         val (b, a) = withContext(Dispatchers.IO) {
-            loadPreview(context, item.beforeRef, 2048) to loadPreview(context, item.afterRef, 2048)
+            loadPreview(context, item.beforeRef, PREVIEW_SIDE) to loadPreview(context, item.afterRef, PREVIEW_SIDE)
         }
         before = b
         after = a
         failed = b == null || a == null
+    }
+    // Full detail, once
+    LaunchedEffect(detailWanted) {
+        if (!detailWanted || detailLoaded || failed) return@LaunchedEffect
+        val (b, a) = withContext(Dispatchers.IO) {
+            val hb = loadPreview(context, item.beforeRef, DETAIL_SIDE, hardware = true)
+                ?: loadPreview(context, item.beforeRef, DETAIL_SIDE)
+            val ha = loadPreview(context, item.afterRef, DETAIL_SIDE, hardware = true)
+                ?: loadPreview(context, item.afterRef, DETAIL_SIDE)
+            hb to ha
+        }
+        if (b != null && a != null) {
+            before = b
+            after = a
+        }
+        detailLoaded = true
     }
     var split by remember { mutableFloatStateOf(0.5f) }
     var scale by remember { mutableFloatStateOf(1f) }
@@ -124,9 +162,17 @@ fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
                     Text(item.name, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val pct = if (item.beforeSize > 0) ((1.0 - item.afterSize.toDouble() / item.beforeSize) * 100).roundToInt() else 0
                     Text(
-                        "${item.beforeSize.readableSize()} → ${item.afterSize.readableSize()} · $pct% smaller",
+                        item.subtitle ?: "${item.beforeSize.readableSize()} → ${item.afterSize.readableSize()} · $pct% smaller",
                         style = MaterialTheme.typography.bodySmall,
                         color = p.green,
+                    )
+                }
+                if (scale > 1.01f) {
+                    Text(
+                        "${(scale * 10).roundToInt() / 10f}x",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        modifier = Modifier.padding(end = 10.dp),
                     )
                 }
                 GlassIconButton(Icons.Filled.Close, "Close", onDismiss)
@@ -138,6 +184,7 @@ fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
                     .clipToBounds(),
             ) {
                 val widthPx = constraints.maxWidth.toFloat()
+                val heightPx = constraints.maxHeight.toFloat()
                 val b = before
                 val a = after
                 when {
@@ -148,23 +195,41 @@ fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
                     )
                     b == null || a == null -> CircularProgressIndicator(color = p.accent, modifier = Modifier.align(Alignment.Center))
                     else -> {
+                        // Size of the photo on screen at 1x (fitted), to keep it from being dragged away
+                        val aspect = b.width.toFloat() / b.height.coerceAtLeast(1)
+                        val fitW = if (widthPx / heightPx > aspect) heightPx * aspect else widthPx
+                        val fitH = if (widthPx / heightPx > aspect) heightPx else widthPx / aspect
+                        fun clampPan(t: Offset, s: Float): Offset {
+                            val mx = ((fitW * s - widthPx) / 2f).coerceAtLeast(0f)
+                            val my = ((fitH * s - heightPx) / 2f).coerceAtLeast(0f)
+                            return Offset(t.x.coerceIn(-mx, mx), t.y.coerceIn(-my, my))
+                        }
+                        val center = Offset(widthPx / 2f, heightPx / 2f)
                         // Both photos, zoomed and moved together
                         Box(
                             Modifier
                                 .fillMaxSize()
-                                .pointerInput(Unit) {
-                                    detectTransformGestures { _, gesturePan, zoom, _ ->
-                                        scale = (scale * zoom).coerceIn(1f, 6f)
-                                        pan = if (scale <= 1f) Offset.Zero else pan + gesturePan
+                                .pointerInput(widthPx, heightPx, fitW, fitH) {
+                                    detectTransformGestures { centroid, gesturePan, zoom, _ ->
+                                        val old = scale
+                                        val new = (old * zoom).coerceIn(1f, MAX_ZOOM)
+                                        // Keep the point between the fingers where it is
+                                        val t = centroid - center - (centroid - center - pan) * (new / old) + gesturePan
+                                        scale = new
+                                        pan = if (new <= 1f) Offset.Zero else clampPan(t, new)
+                                        if (new > 1.6f) detailWanted = true
                                     }
                                 }
-                                .pointerInput(Unit) {
-                                    detectTapGestures(onDoubleTap = {
-                                        if (scale > 1f) {
+                                .pointerInput(widthPx, heightPx, fitW, fitH) {
+                                    detectTapGestures(onDoubleTap = { tap ->
+                                        if (scale > 1.01f) {
                                             scale = 1f
                                             pan = Offset.Zero
                                         } else {
-                                            scale = 2.5f
+                                            val new = 3f
+                                            pan = clampPan(tap - center - (tap - center) * new, new)
+                                            scale = new
+                                            detailWanted = true
                                         }
                                     })
                                 },
@@ -177,14 +242,17 @@ fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
                                     translationX = pan.x
                                     translationY = pan.y
                                 }
-                            Image(b, contentDescription = "Original", contentScale = ContentScale.Fit, modifier = layer)
+                            // Real pixels when zoomed far in (no blur), smooth when zoomed out
+                            val filter = if (scale >= 6f) FilterQuality.None else FilterQuality.Low
+                            Image(b, contentDescription = item.beforeLabel, contentScale = ContentScale.Fit, filterQuality = filter, modifier = layer)
                             Image(
                                 a,
-                                contentDescription = "Compressed",
+                                contentDescription = item.afterLabel,
                                 contentScale = ContentScale.Fit,
+                                filterQuality = filter,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    // Only the part right of the divider (in screen space) shows the compressed photo
+                                    // Only the part right of the divider (in screen space) shows the second photo
                                     .drawWithContent {
                                         clipRect(left = split * size.width) { this@drawWithContent.drawContent() }
                                     }
@@ -227,13 +295,26 @@ fun CompareDialog(item: CompareItem, onDismiss: () -> Unit) {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color(0xFF1B1E3A), modifier = Modifier.size(18.dp))
                             }
                         }
-                        Label("Before", Modifier.align(Alignment.TopStart).padding(12.dp))
-                        Label("After", Modifier.align(Alignment.TopEnd).padding(12.dp))
+                        Label(item.beforeLabel, Modifier.align(Alignment.TopStart).padding(12.dp))
+                        Label(item.afterLabel, Modifier.align(Alignment.TopEnd).padding(12.dp))
+                        if (detailWanted && !detailLoaded) {
+                            Text(
+                                "Loading full detail…",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(12.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 }
             }
             Text(
-                "Drag the line to compare · pinch or double-tap to zoom",
+                "Drag the line to compare · pinch or double-tap to zoom up to 12x",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier

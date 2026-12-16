@@ -59,6 +59,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -114,6 +115,8 @@ fun HomeScreen(
     onOpenBin: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenDuplicates: () -> Unit,
+    onEnhance: () -> Unit = {},
+    enhanceAi: Boolean = false,
 ) {
     val p = LocalPalette.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -271,8 +274,12 @@ fun HomeScreen(
                 )
             }
             item(key = "h_storage", span = { GridItemSpan(maxLineSpan) }) {
-                Box(Modifier.tourTarget("ring")) {
-                    StorageCard(state, onFreeUpBin = { confirmFreeUp = true })
+                Column {
+                    Box(Modifier.tourTarget("ring")) {
+                        StorageCard(state, onFreeUpBin = { confirmFreeUp = true })
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    EnhanceCard(onClick = onEnhance, ai = enhanceAi, modifier = Modifier.tourTarget("enhance"))
                 }
             }
             item(key = "h_controls", span = { GridItemSpan(maxLineSpan) }) {
@@ -412,7 +419,7 @@ fun HomeScreen(
                     when (step.id) {
                         // Grid items: 0 title, 1 savings card, 2 storage, 3 tabs + progress, 4 smart picks, then files
                         "plan", "bin", "settings", "hero" -> gridState.animateScrollToItem(0)
-                        "ring" -> gridState.animateScrollToItem(1)
+                        "ring", "enhance" -> gridState.animateScrollToItem(1)
                         "tabs", "progress", "planUsage" -> gridState.animateScrollToItem(2)
                         "picks" -> gridState.animateScrollToItem(3)
                         "select" -> gridState.animateScrollToItem(4)
@@ -453,6 +460,8 @@ fun HomeScreen(
 @Composable
 private fun ProPill(tier: Tier, onClick: () -> Unit) {
     val p = LocalPalette.current
+    // Narrow phones: just the badge, so the name next to the logo has room
+    val compact = LocalConfiguration.current.screenWidthDp < 380
     Row(
         Modifier
             .height(42.dp)
@@ -460,10 +469,16 @@ private fun ProPill(tier: Tier, onClick: () -> Unit) {
             .background(p.card)
             .border(1.dp, p.goldDeep, CircleShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = if (compact) 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.WorkspacePremium, contentDescription = null, tint = p.gold, modifier = Modifier.size(18.dp))
+        Icon(
+            Icons.Filled.WorkspacePremium,
+            contentDescription = if (compact) "Plans" else null,
+            tint = p.gold,
+            modifier = Modifier.size(18.dp),
+        )
+        if (compact) return@Row
         Spacer(Modifier.width(5.dp))
         Text(
             when (tier) {
@@ -721,6 +736,8 @@ private fun ActionPanel(state: UiState, vm: AppViewModel, onMinimize: () -> Unit
             onLockedTap = { vm.openQualityPro() },
             onPerFile = onPerFile,
             perFileCount = state.fileQuality.size,
+            customLevel = state.quality.level,
+            onSmart = { vm.setSmart(it) },
         )
         Spacer(Modifier.height(8.dp))
         EstimateRow(state.estimate, state.estimating, state.selectedSize, Modifier.tourTarget("estimate"))
@@ -819,6 +836,13 @@ private fun tourSteps(state: UiState, hasFiles: Boolean): List<TourStep> = build
             "Used and free space. Swipe the card left to see a circle of what fills your phone, and tap a row for details. Free up empties the Bin.",
         )
     )
+    add(
+        TourStep(
+            "enhance",
+            "Enhance",
+            "Pick any photo and get a sharp 4K HDR version of it, made right on your phone. The original stays as it is.",
+        )
+    )
     add(TourStep("tabs", "Photos, Videos, PDFs", "Choose what to compress. On PDFs, tap Add PDFs and pick your files."))
     add(TourStep("progress", "Progress", "How many files are already compressed and how many are left."))
     add(
@@ -845,8 +869,8 @@ private fun tourSteps(state: UiState, hasFiles: Boolean): List<TourStep> = build
             TourStep(
                 "quality",
                 "Quality",
-                if (state.isPro) "Slide to choose how much quality to keep for all selected files. Tap Per file to give one photo or video its own level."
-                else "Free uses Balanced quality, which looks the same as the original. With Pro you can choose any level, also per file.",
+                if (state.isPro) "Smart gives every file the smallest size that still looks the same. Tap Custom to choose the level yourself, or Per file to give one photo or video its own level."
+                else "Smart quality gives every photo and video the smallest size that still looks exactly the same. With Pro you can also choose the quality yourself, even per file.",
             )
         )
         add(TourStep("estimate", "Size now and after", "How big the selected files are now, and about how big they'll be. Nothing changes until you tap Compress."))

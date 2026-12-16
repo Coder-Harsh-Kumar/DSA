@@ -111,7 +111,7 @@ fun WelcomeScreen(
                     art = { BeforeAfterArt() },
                     title = "Same quality.\nMuch less space.",
                     body = "Photos are saved as HEIC and videos as H.265, the modern formats new phones use. " +
-                        "Dates and locations are kept, so your gallery stays in order.",
+                        "Each photo's date and place stay the same as the original, so your gallery stays in order.",
                 )
                 2 -> Slide(
                     art = { PrivacyArt() },

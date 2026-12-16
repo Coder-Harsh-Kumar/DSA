@@ -87,6 +87,8 @@ fun ProScreen(state: UiState, paywall: Paywall, vm: AppViewModel) {
     val activity = context.findActivity()
     var picked by remember(paywall.highlight) { mutableStateOf((paywall.highlight ?: Tier.PRO).plan) }
     var couponOpen by remember { mutableStateOf(false) }
+    var privacyOpen by remember { mutableStateOf(false) }
+    if (privacyOpen) PrivacyPolicyDialog(onDismiss = { privacyOpen = false })
 
     Column(
         Modifier
@@ -103,7 +105,7 @@ fun ProScreen(state: UiState, paywall: Paywall, vm: AppViewModel) {
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            paywall.reason ?: "Free compresses up to ${FREE_LIMIT_BYTES.wholeGb()} with ads. Pro has no limit, no ads, works offline and lets you choose the quality.",
+            paywall.reason ?: "Free compresses up to ${FREE_LIMIT_BYTES.wholeGb()} with ads. Pro has no limit, no ads, and lets you choose the quality yourself.",
             style = MaterialTheme.typography.bodyLarge,
             color = if (paywall.reason != null) p.label else p.secondary,
         )
@@ -127,7 +129,7 @@ fun ProScreen(state: UiState, paywall: Paywall, vm: AppViewModel) {
         PlanTable(state, picked) { picked = it }
         Spacer(Modifier.height(10.dp))
         Text(
-            "Every plan: photos, videos and PDFs · dates and locations kept · files never leave your phone",
+            "Every plan: photos, videos and PDFs · Smart quality · date and place stay the same as the original · nothing leaves your phone",
             style = MaterialTheme.typography.bodySmall,
             color = p.secondary,
             textAlign = TextAlign.Center,
@@ -178,7 +180,7 @@ fun ProScreen(state: UiState, paywall: Paywall, vm: AppViewModel) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LinkText("Restore purchases", Modifier.weight(1f)) { vm.restorePurchase() }
             LinkText("Have a coupon code?", Modifier.weight(1f)) { couponOpen = true }
-            LinkText("Privacy policy", Modifier.weight(1f)) { openUrl(context, PRIVACY_URL) }
+            LinkText("Privacy policy", Modifier.weight(1f)) { privacyOpen = true }
         }
         if (state.paidTier == Tier.PRO) {
             LinkText("Manage or cancel Pro", Modifier.fillMaxWidth()) {
@@ -223,7 +225,6 @@ private fun features(): List<Feature> {
             each { if (it == Tier.FREE) Cell.Txt(FREE_LIMIT_BYTES.wholeGb()) else Cell.Txt("No limit") },
         ),
         Feature("Ads", each { if (it == Tier.FREE) Cell.Txt("With ads") else Cell.Txt("No ads") }),
-        Feature("Works without internet", each { if (it == Tier.FREE) Cell.No else Cell.Yes }),
         Feature("Choose the quality, also per file", each { if (it == Tier.FREE) Cell.No else Cell.Yes }),
         Feature("You pay", each { if (it == Tier.FREE) Cell.Txt("Never") else Cell.Txt("Once a year") }),
     )

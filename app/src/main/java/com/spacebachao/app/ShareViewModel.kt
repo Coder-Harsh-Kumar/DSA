@@ -53,6 +53,8 @@ data class ShareState(
     /** Files that are passed on unchanged (e.g. GIFs). */
     val passThrough: List<Uri> = emptyList(),
     val quality: Quality = Quality.BALANCED,
+    /** Smart quality (Pro can turn it off and use its own level). */
+    val smart: Boolean = true,
     /** Leave the location out of the shared copies (on by default: they go to other people). */
     val stripLocation: Boolean = true,
     val estimate: Estimate? = null,
@@ -70,8 +72,8 @@ data class ShareState(
     val error: String? = null,
 ) {
     val totalSize: Long get() = items.sumOf { it.size }
-    /** Free always uses Balanced; choosing the quality is part of Pro. */
-    val effectiveQuality: Quality get() = if (tier == Tier.FREE) FREE_QUALITY else quality
+    /** Free always uses Smart; Pro uses Smart or its own level. */
+    val effectiveQuality: Quality get() = if (tier == Tier.FREE || smart) FREE_QUALITY else quality
     val savedBytes: Long get() = outputs.sumOf { (it.before - it.after).coerceAtLeast(0) }
 }
 
@@ -83,7 +85,7 @@ data class ShareState(
 class ShareViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx: Context get() = getApplication<Application>()
     private val prefs = Prefs(app)
-    private val _state = MutableStateFlow(ShareState(quality = prefs.quality))
+    private val _state = MutableStateFlow(ShareState(quality = prefs.quality, smart = prefs.smartQuality))
     val state: StateFlow<ShareState> = _state.asStateFlow()
     private var job: Job? = null
     private var estimateJob: Job? = null
@@ -204,8 +206,18 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
     fun setQuality(level: Int) {
         if (_state.value.tier == Tier.FREE) return
         val q = Quality.of(level)
-        if (q == _state.value.quality) return
-        _state.update { it.copy(quality = q) }
+        if (q.isSmart) {
+            setSmart(true)
+            return
+        }
+        if (q == _state.value.quality && !_state.value.smart) return
+        _state.update { it.copy(quality = q, smart = false) }
+        scheduleEstimate()
+    }
+
+    fun setSmart(on: Boolean) {
+        if (_state.value.tier == Tier.FREE || on == _state.value.smart) return
+        _state.update { it.copy(smart = on) }
         scheduleEstimate()
     }
 
@@ -287,7 +299,10 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
         val quality = s.effectiveQuality
         val strip = s.stripLocation
         val tier = s.tier
-        if (tier != Tier.FREE) prefs.quality = quality
+        if (tier != Tier.FREE) {
+            prefs.smartQuality = s.smart
+            if (!s.smart) prefs.quality = s.quality
+        }
         estimateJob?.cancel()
         _state.update { it.copy(running = true, index = 0, progress = -1f, outputs = emptyList(), error = null) }
         job = viewModelScope.launch(Dispatchers.IO) {

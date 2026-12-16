@@ -171,7 +171,7 @@ fun PermissionScreen(onGrant: () -> Unit) {
         GlassCard {
             Bullet("100% secure. Your files never leave your phone.", p.green)
             Bullet("Originals stay in the Bin so you can restore them.")
-            Bullet("Dates and locations are kept, your gallery stays in order.")
+            Bullet("Date and place stay the same as the original, so your gallery stays in order.")
         }
         Spacer(Modifier.height(32.dp))
         GlossyButton("Allow access to photos & videos", onGrant, Modifier.fillMaxWidth())

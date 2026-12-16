@@ -67,20 +67,22 @@ fun PerFileQualitySheet(state: UiState, vm: AppViewModel, onDismiss: () -> Unit)
         ) {
             Text("Quality for each file", style = MaterialTheme.typography.headlineSmall, color = p.label)
             Spacer(Modifier.height(4.dp))
+            val main = state.effectiveQuality
+            val mainText = if (main.isSmart) "Smart" else "${main.level}%"
             Text(
-                "Files you don't change use the main slider (${state.quality.level}%).",
+                "Files you don't change use the main setting ($mainText).",
                 style = MaterialTheme.typography.bodySmall,
                 color = p.secondary,
             )
             if (state.fileQuality.isNotEmpty()) {
                 Text(
-                    "Reset all to ${state.quality.level}%",
+                    "Reset all to $mainText",
                     style = MaterialTheme.typography.titleSmall,
                     color = p.accent,
                     modifier = Modifier
                         .padding(top = 6.dp)
                         .clip(CircleShape)
-                        .clickable { vm.applyQualityToAll(state.quality.level) }
+                        .clickable { vm.applyQualityToAll(main.level) }
                         .padding(horizontal = 4.dp, vertical = 6.dp),
                 )
             }
@@ -95,7 +97,8 @@ fun PerFileQualitySheet(state: UiState, vm: AppViewModel, onDismiss: () -> Unit)
                 items(state.selectedFiles, key = { it.key }) { f ->
                     FileRow(
                         file = f,
-                        level = state.fileQuality[f.key] ?: state.quality.level,
+                        level = state.fileQuality[f.key] ?: state.effectiveQuality.level,
+                        sliderStart = state.quality.level,
                         own = f.key in state.fileQuality,
                         onChange = { vm.setFileQuality(f.key, it) },
                         onReset = { vm.setFileQuality(f.key, null) },
@@ -110,16 +113,20 @@ fun PerFileQualitySheet(state: UiState, vm: AppViewModel, onDismiss: () -> Unit)
 @Composable
 private fun FileRow(
     file: MediaFile,
+    /** The file's level; 0 = Smart. */
     level: Int,
+    /** Where the slider starts when the file is on Smart. */
+    sliderStart: Int,
     own: Boolean,
     onChange: (Int) -> Unit,
     onReset: () -> Unit,
     onApplyAll: (Int) -> Unit,
 ) {
     val p = LocalPalette.current
-    var value by remember { mutableFloatStateOf(level.toFloat()) }
-    LaunchedEffect(level) { value = level.toFloat() }
-    val shown = Quality.of(value.roundToInt())
+    val smart = level == Quality.SMART_LEVEL
+    var value by remember { mutableFloatStateOf((if (smart) sliderStart else level).toFloat()) }
+    LaunchedEffect(level) { if (!smart) value = level.toFloat() }
+    val shown = if (smart) Quality.SMART else Quality.of(value.roundToInt())
     Column(
         Modifier
             .fillMaxWidth()
@@ -148,7 +155,12 @@ private fun FileRow(
                     color = if (own) p.accentLight else p.secondary,
                 )
             }
-            Text("${shown.level}%", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = p.label)
+            Text(
+                if (shown.isSmart) "Smart" else "${shown.level}%",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = p.label,
+            )
         }
         Slider(
             value = value,
@@ -169,6 +181,17 @@ private fun FileRow(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(shown.label, style = MaterialTheme.typography.labelMedium, color = p.secondary, modifier = Modifier.weight(1f))
+            if (!shown.isSmart) {
+                Text(
+                    "Smart",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = p.secondary,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onChange(Quality.SMART_LEVEL) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
             if (own) {
                 Text(
                     "Reset",

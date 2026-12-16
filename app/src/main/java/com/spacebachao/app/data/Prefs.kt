@@ -24,6 +24,11 @@ class Prefs(context: Context) {
         }
         set(value) = sp.edit().putInt("qualityLevel", value.level).apply()
 
+    /** Smart quality (default). false = Pro's own level from the slider. */
+    var smartQuality: Boolean
+        get() = sp.getBoolean("smartQuality", true)
+        set(value) = sp.edit().putBoolean("smartQuality", value).apply()
+
     /** The quick guide was shown (first launch). */
     var guideSeen: Boolean
         get() = sp.getBoolean("guideSeen", false)

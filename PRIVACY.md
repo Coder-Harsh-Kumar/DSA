@@ -1,6 +1,6 @@
 # Storage Compressor – Privacy Policy
 
-_Last updated: 12 December 2026_
+_Last updated: 17 December 2026_
 
 Storage Compressor ("the app", formerly "Space Bachao") compresses photos, videos and PDF files on your Android phone to free up storage space.
 
@@ -23,6 +23,7 @@ Pro users never see ads; the ads SDK is not started for them.
 | Permission to modify files (Android system popup) | To replace a file with its smaller version, only after you confirm. |
 | Media management (optional, Android 12+, you turn it on in Settings) | So Android doesn't ask before every batch. You can turn it off any time in Settings. |
 | PDF files you pick | Only the PDFs you choose yourself, to compress them. |
+| Photos you pick for Enhance (Android photo picker) | Only the photo you choose, to make the 4K HDR version. |
 | Internet (INTERNET, ACCESS_NETWORK_STATE) | Free plan only: to show ads, and to know whether Wi-Fi or mobile data is on. Your files are never sent anywhere. |
 
 All processing happens on your device. Original files that are replaced are kept in the app's private "Bin" on your phone for the period you choose (or not at all if you turn the Bin off), so you can restore them. You can empty the Bin at any time.
@@ -31,6 +32,9 @@ All processing happens on your device. Original files that are replaced are kept
 The free plan compresses up to 10 GB. So that this limit can't be reset by uninstalling and installing the app again:
 - Each compressed photo or video carries a small tag inside the file that says it was compressed by Storage Compressor, with the original file size. The tag contains no personal information.
 - The amount compressed on the free plan (one number) is also kept by Google Play services on your phone (Block Store). It is not uploaded by the app.
+
+## Enhance (4K HDR)
+When you pick a photo for Enhance, Android's photo picker gives the app that one photo only. It is made sharper, brighter and 4K on your phone (with an on-device AI model when one is included in the app) and is never uploaded. The result is saved as a new photo in Pictures › Storage Compressor only when you tap Save; your original is not changed.
 
 ## Compress & share
 When you share photos, videos or PDFs to "Compress & share" from another app, the app reads them only to make smaller copies. The copies are kept in the app's temporary storage on your phone until you share again, and are passed on only to the app you choose in Android's share sheet. Your originals are not changed and nothing is uploaded. "Remove location" (on by default) leaves the location out of the copies.

@@ -1,6 +1,8 @@
 package com.spacebachao.app.engine
 
 import android.content.Context
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
@@ -30,6 +32,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.pow
 
 /**
  * Converts a video to H.265 (HEVC) with the phone's hardware encoder.
@@ -50,6 +53,10 @@ object VideoCompressor {
         val hasVideo: Boolean,
         val latitude: Float?,
         val longitude: Float?,
+        /** Frames per second (0 = unknown). */
+        val fps: Float = 0f,
+        /** The video is already H.265 (HEVC). */
+        val isHevc: Boolean = false,
     )
 
     private val hevcSupported: Boolean by lazy {
@@ -82,7 +89,7 @@ object VideoCompressor {
         if (originalBitrate <= 0) throw SkipException("Could not read video info")
 
         val useHevc = hevcSupported && !preferAvc
-        val target = targetBitrate(originalBitrate, probe.width, probe.height, useHevc, quality)
+        val target = targetBitrate(originalBitrate, probe, useHevc, quality)
             ?: throw SkipException("Already compressed, nothing to gain")
 
         val createdMs = if (file.dateTakenMs > 0) file.dateTakenMs else file.dateModifiedMs
@@ -184,14 +191,15 @@ object VideoCompressor {
         if (durationMs <= 0) return file.size
         val originalBitrate = if (probe.bitrate > 0) probe.bitrate else file.size * 8_000L / durationMs
         if (originalBitrate <= 0) return file.size
-        val target = targetBitrate(originalBitrate, probe.width, probe.height, hevcSupported, quality) ?: return file.size
+        val target = targetBitrate(originalBitrate, probe, hevcSupported, quality) ?: return file.size
         val estimate = (target + 160_000L) * durationMs / 8_000L + 64L * 1024
         return if (estimate > file.size * 0.90) file.size else estimate
     }
 
     /** null = not worth compressing (bitrate already low). */
-    private fun targetBitrate(original: Long, width: Int, height: Int, hevc: Boolean, q: Quality): Int? {
-        val pixels = width.toLong() * height
+    private fun targetBitrate(original: Long, probe: Probe, hevc: Boolean, q: Quality): Int? {
+        if (q.isSmart) return smartBitrate(original, probe.width, probe.height, probe.fps, hevc, probe.isHevc)
+        val pixels = probe.width.toLong() * probe.height
         val floor = when {
             pixels >= 7_500_000 -> 12_000_000L // 4K
             pixels >= 3_300_000 -> 7_000_000L  // 1440p
@@ -206,11 +214,52 @@ object VideoCompressor {
         return target.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
+    /**
+     * Smart: bits per pixel that keep a phone video looking the same with H.265 (half as much again for H.264
+     * copies). Higher frame rates need a little less per frame. A video that is already H.264 still gets at
+     * least a 40% saving from the better format; one that is already H.265 and lean is left alone.
+     */
+    private fun smartBitrate(original: Long, width: Int, height: Int, fps: Float, hevc: Boolean, sourceHevc: Boolean): Int? {
+        val pixels = width.toLong() * height
+        if (pixels <= 0L) return null
+        val rate = if (fps in 5f..240f) fps.toDouble() else 30.0
+        var target = pixels * 30.0 * smartBpp(pixels) * (rate / 30.0).pow(0.75)
+        if (!hevc) target *= 1.5
+        if (hevc && !sourceHevc) {
+            // H.264 → H.265: the newer format needs about 40% less for the same look, so that much is always safe
+            target = minOf(target, original * 0.60)
+        } else if (target > original * 0.75) {
+            // Same format and already lean: not worth it
+            return null
+        }
+        return target.toLong().coerceIn(150_000L, Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /** Bits per pixel per frame (at 30 fps) for H.265 that still looks the same, by resolution. */
+    private fun smartBpp(pixels: Long): Double = when {
+        pixels >= 7_500_000 -> 0.050 // 4K
+        pixels >= 3_300_000 -> 0.058 // 1440p
+        pixels >= 1_900_000 -> 0.068 // 1080p
+        pixels >= 850_000 -> 0.085   // 720p
+        else -> 0.11
+    }
+
+    /** Quick guess of the Smart bitrate from what the media index knows (no file opened). */
+    fun smartGuess(originalBitrate: Long, width: Int, height: Int): Double {
+        val pixels = width.toLong() * height
+        if (pixels <= 0L || originalBitrate <= 0L) return originalBitrate * 0.5
+        val target = pixels * 30.0 * smartBpp(pixels)
+        return minOf(target, originalBitrate * 0.6)
+    }
+
     private fun probe(context: Context, uri: Uri): Probe {
         val r = MediaMetadataRetriever()
         try {
             r.setDataSource(context, uri)
             val (lat, lon) = parseIso6709(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION))
+            val durationMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val frames = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT)?.toLongOrNull() ?: 0L
+            val fps = if (frames > 0 && durationMs > 0) frames * 1000f / durationMs else 0f
             return Probe(
                 durationMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L,
                 bitrate = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull() ?: 0L,
@@ -219,11 +268,28 @@ object VideoCompressor {
                 hasVideo = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes",
                 latitude = lat,
                 longitude = lon,
+                fps = fps,
+                isHevc = videoMime(context, uri) == MimeTypes.VIDEO_H265,
             )
         } catch (e: Exception) {
             throw SkipException("Could not read this video")
         } finally {
             runCatching { r.release() }
+        }
+    }
+
+    /** The video track's format, e.g. "video/hevc" (null if it can't be read). */
+    private fun videoMime(context: Context, uri: Uri): String? {
+        val ex = MediaExtractor()
+        return try {
+            ex.setDataSource(context, uri, null)
+            (0 until ex.trackCount)
+                .mapNotNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME) }
+                .firstOrNull { it.startsWith("video/") }
+        } catch (e: Exception) {
+            null
+        } finally {
+            runCatching { ex.release() }
         }
     }
 

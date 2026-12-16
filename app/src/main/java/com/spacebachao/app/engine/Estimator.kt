@@ -141,7 +141,14 @@ object Estimator {
                 decoder.recycle()
             }
             val bytes = try {
-                if (heic) encodeHeic(context, tile, q) else encodeJpeg(tile, q)
+                when {
+                    // Smart: the same search the compressor does, on these samples
+                    q.isSmart && heic -> runCatching { SmartQuality.heicForSample(context, tile, CROP).second }
+                        .getOrElse { encodeHeic(context, tile, q) }
+                    q.isSmart -> runCatching { SmartQuality.jpegForSample(tile, CROP).second }.getOrElse { encodeJpeg(tile, q) }
+                    heic -> encodeHeic(context, tile, q)
+                    else -> encodeJpeg(tile, q)
+                }
             } finally {
                 tile.recycle()
             }
@@ -189,7 +196,7 @@ object Estimator {
 
     /** Rough guess when a photo can't be sampled. */
     private fun modelSize(file: MediaFile, q: Quality, heic: Boolean): Long {
-        val base = 0.12 + 0.55 * (q.level / 100.0).pow(1.6)
+        val base = 0.12 + 0.55 * (q.nominal / 100.0).pow(1.6)
         val ratio = (if (heic) base * 0.6 else base) * (q.maxLongSide?.let { side ->
             val long = max(file.width, file.height)
             if (long > side) (side.toDouble() / long).pow(2) else 1.0

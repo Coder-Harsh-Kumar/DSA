@@ -16,6 +16,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -31,6 +32,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacebachao.app.AppViewModel
+import com.spacebachao.app.EnhanceViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spacebachao.app.Perms
 import com.spacebachao.app.ui.theme.LocalPalette
 
@@ -46,6 +49,16 @@ fun AppRoot(vm: AppViewModel) {
 
     // "Don't allow" twice: Android stops asking, so the welcome page offers the app's settings instead
     var deniedForever by rememberSaveable { mutableStateOf(false) }
+    // AI Enhance: pick one photo with Android's photo picker (no extra permission), then work on it
+    val enhanceVm: EnhanceViewModel = viewModel()
+    val enhanceUi by enhanceVm.state.collectAsStateWithLifecycle()
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) enhanceVm.start(uri)
+    }
+    val pickForEnhance: () -> Unit = {
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -179,6 +192,19 @@ fun AppRoot(vm: AppViewModel) {
                     onOpenBin = { screen = Screen.BIN },
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onOpenDuplicates = { screen = Screen.DUPLICATES },
+                    onEnhance = pickForEnhance,
+                    enhanceAi = enhanceVm.aiAvailable,
+                )
+            }
+            if (enhanceUi.open) {
+                EnhanceScreen(
+                    ui = enhanceUi,
+                    vm = enhanceVm,
+                    onPickAnother = pickForEnhance,
+                    onSaved = {
+                        // Free plan: the usual full-screen ad after something was made (if one is ready)
+                        if (!state.isPro) context.findActivity()?.let { Ads.showAfterBatch(it) {} }
+                    },
                 )
             }
             if (state.askMediaAccess) {

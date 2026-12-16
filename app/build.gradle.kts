@@ -29,8 +29,8 @@ android {
         applicationId = "com.spacebachao.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 33
-        versionName = "3.2.0"
+        versionCode = 34
+        versionName = "3.3.0"
         // Test builds unlock Pro for the developer. Always false in the Play Store build.
         buildConfigField("boolean", "DEV_PRO", "false")
         // AdMob (free plan). Real IDs go in gradle.properties; until then Google's test ads are used.
@@ -81,6 +81,8 @@ android {
         create("preview") {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
+            // The test APK is installed on phones only: leave out the x86 copies of the AI engine
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
             matchingFallbacks += listOf("release")
             buildConfigField("boolean", "DEV_PRO", "true")
             // Test builds always show Google's test ads (tapping your own real ads can get AdMob to block you)
@@ -104,6 +106,10 @@ android {
         compose = true
         buildConfig = true
     }
+    // The AI model is read straight from the APK (memory-mapped), so it must not be compressed
+    androidResources {
+        noCompress += listOf("tflite")
+    }
     lint {
         abortOnError = false
         checkReleaseBuilds = false
@@ -116,7 +122,8 @@ android {
 // A very small app can look untrustworthy on the Play Store, so the owner chose to ship it at ~76 MB:
 // this adds one asset of filler data the app never reads. Change PAD_MB to make the app bigger or smaller
 // (0 = no filler).
-val PAD_MB = 69
+// Keeps the app at about the size asked for; lowered as real content (the AI model and engine) was added
+val PAD_MB = 57
 
 abstract class PadAssetTask : DefaultTask() {
     @get:OutputDirectory
@@ -144,6 +151,28 @@ abstract class PadAssetTask : DefaultTask() {
     }
 }
 
+/** The privacy policy (PRIVACY.md, also the public page) is copied into the app so it opens inside the app. */
+abstract class PolicyAssetTask : DefaultTask() {
+    @get:InputFile
+    abstract val source: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val dir = outputDir.get().asFile
+        dir.deleteRecursively()
+        File(dir, "policy").mkdirs()
+        source.get().asFile.copyTo(File(dir, "policy/PRIVACY.md"), overwrite = true)
+    }
+}
+
+val policyAsset = tasks.register<PolicyAssetTask>("generatePolicyAsset") {
+    source.set(rootProject.layout.projectDirectory.file("PRIVACY.md"))
+    outputDir.set(layout.buildDirectory.dir("generated/policyAsset"))
+}
+
 val padAsset = tasks.register<PadAssetTask>("generatePadAsset") {
     sizeMb.set(PAD_MB)
     outputDir.set(layout.buildDirectory.dir("generated/padAsset"))
@@ -152,6 +181,7 @@ val padAsset = tasks.register<PadAssetTask>("generatePadAsset") {
 androidComponents {
     onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(padAsset, PadAssetTask::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(policyAsset, PolicyAssetTask::outputDir)
     }
 }
 
@@ -192,6 +222,10 @@ dependencies {
 
     // Play rating popup (shown after the app has clearly helped)
     implementation("com.google.android.play:review:2.0.2")
+
+    // AI Enhance: LiteRT (TensorFlow Lite) with the GPU delegate; 16 KB page-size ready
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
+    implementation("com.google.ai.edge.litert:litert-gpu:1.4.0")
 }
 
 kotlin {
