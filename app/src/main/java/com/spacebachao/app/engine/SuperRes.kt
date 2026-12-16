@@ -93,14 +93,8 @@ class SuperRes private constructor(
         val m = outSide * outSide
         if (floatOut) {
             outBuf.asFloatBuffer().get(outFloats)
-            val k = when (outMax255 ?: run {
-                var max = 0f
-                for (v in outFloats) if (v > max) max = v
-                (max > 2f).also { outMax255 = it }
-            }) {
-                true -> 1f
-                false -> 255f
-            }
+            val range255 = outMax255 ?: biggest(outFloats).let { it > 2f }.also { outMax255 = it }
+            val k = if (range255) 1f else 255f
             if (nchw) {
                 for (i in 0 until m) {
                     output[i] = argb(outFloats[i] * k, outFloats[m + i] * k, outFloats[2 * m + i] * k)
@@ -133,6 +127,12 @@ class SuperRes private constructor(
     override fun close() {
         runCatching { interpreter.close() }
         runCatching { gpu?.close() }
+    }
+
+    private fun biggest(values: FloatArray): Float {
+        var max = 0f
+        for (v in values) if (v > max) max = v
+        return max
     }
 
     private fun argb(r: Float, g: Float, b: Float): Int {
