@@ -96,7 +96,7 @@ object Enhancer {
         try {
             withContext(Dispatchers.IO) {
                 FileOutputStream(out).use { os ->
-                    if (!toned.compress(Bitmap.CompressFormat.JPEG, 95, os)) throw IOException("Could not save the photo")
+                    if (!toned.compress(Bitmap.CompressFormat.JPEG, SAVE_QUALITY, os)) throw IOException("Could not save the photo")
                 }
             }
             return Output(out, toned.width, toned.height, srcW, srcH, ai, hdr, name)
@@ -104,6 +104,12 @@ object Enhancer {
             toned.recycle()
         }
     }
+
+    /**
+     * JPEG quality of the saved 4K photo. 90 looks the same as 95 but is about a third smaller, which matters
+     * because HDR photos are never compressed later (their HDR would be lost).
+     */
+    private const val SAVE_QUALITY = 90
 
     /** AI upscaling, square by square, drawn straight into the final 4K picture (no seams). */
     private suspend fun upscale(context: Context, src: Bitmap, onProgress: (Stage, Float) -> Unit): Bitmap =
