@@ -29,8 +29,8 @@ android {
         applicationId = "com.spacebachao.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 35
-        versionName = "3.3.1"
+        versionCode = 36
+        versionName = "3.4.0"
         // Test builds unlock Pro for the developer. Always false in the Play Store build.
         buildConfigField("boolean", "DEV_PRO", "false")
         // AdMob (free plan). Real IDs go in gradle.properties; until then Google's test ads are used.

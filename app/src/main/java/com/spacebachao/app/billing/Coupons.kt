@@ -23,17 +23,23 @@ object Coupons {
 
     // Only one code is active. Older codes are gone, so what they unlocked stops working too.
     private val ENTRIES = listOf(
-        // Promo code: Pro+ until 4 January 2027, 11:59 pm India time
-        Entry("5ddf4ac6e59553a6ed23578b03642ac7eb2572bba47c21b8832b1fba2e8e6466", Tier.PRO_PLUS, 0, 1799087399000L),
+        // Promo code: Pro+ until 31 January 2027, 11:59 pm India time
+        Entry("5ddf4ac6e59553a6ed23578b03642ac7eb2572bba47c21b8832b1fba2e8e6466", Tier.PRO_PLUS, 0, 1801420199000L),
     )
 
     /**
      * Latest end time for a code this phone redeemed earlier: Long.MIN_VALUE if the code no longer exists
-     * (removed in an update), its fixed end date if it has one, otherwise unchanged.
+     * (removed in an update). A code with a fixed end date and no day count ends on that date, so moving the
+     * date in an update moves it for everyone who used the code. Otherwise the saved end, but never past the
+     * code's end date.
      */
     fun clampUntil(hash: String, until: Long): Long {
         val entry = ENTRIES.firstOrNull { it.hash == hash } ?: return Long.MIN_VALUE
-        return if (entry.endsAtMs > 0) minOf(until, entry.endsAtMs) else until
+        return when {
+            entry.endsAtMs > 0 && entry.days <= 0 -> entry.endsAtMs
+            entry.endsAtMs > 0 -> minOf(until, entry.endsAtMs)
+            else -> until
+        }
     }
 
     /** Upper case, no spaces or dashes, O→0 and I/L→1 so typing mistakes still work. */

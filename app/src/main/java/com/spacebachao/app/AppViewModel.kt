@@ -798,14 +798,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     else -> nowMs + match.days * 24L * 60 * 60 * 1000
                 },
             ).also { prefs.addCoupon(it) }
-            if (grant.until <= nowMs) {
+            // The code's current end date counts (an update can move it)
+            val until = Coupons.clampUntil(grant.hash, grant.until)
+            if (until <= nowMs) {
                 onDone("This code has already been used up on this phone.")
                 return@launch
             }
             if (BuildConfig.DEV_PRO) prefs.previewTier = grant.tier
             updateTier()
             onDone(null)
-            val end = if (grant.until == Long.MAX_VALUE) "with no end date" else "until ${dateText(grant.until)}"
+            val end = if (until == Long.MAX_VALUE) "with no end date" else "until ${dateText(until)}"
             _state.update { it.copy(paywall = null, message = "Coupon applied: ${grant.tier.label} $end") }
         }
     }
