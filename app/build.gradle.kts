@@ -124,7 +124,7 @@ android {
 // (0 = no filler).
 // Set to the byte so the signed Play Store file (AAB) is exactly 80,000,000 bytes (shown as 80 MB on phones).
 // When the app's real content changes, measure the signed AAB and change this by the difference.
-val PAD_BYTES = 57_124_366L
+val PAD_BYTES = 57_125_166L
 
 abstract class PadAssetTask : DefaultTask() {
     @get:OutputDirectory
