@@ -29,8 +29,8 @@ android {
         applicationId = "com.spacebachao.app"
         minSdk = 29
         targetSdk = 36
-        versionCode = 36
-        versionName = "3.4.0"
+        versionCode = 37
+        versionName = "3.4.1"
         // Test builds unlock Pro for the developer. Always false in the Play Store build.
         buildConfigField("boolean", "DEV_PRO", "false")
         // AdMob (free plan). Real IDs go in gradle.properties; until then Google's test ads are used.
@@ -122,30 +122,34 @@ android {
 // A very small app can look untrustworthy on the Play Store, so the owner chose to ship it at ~76 MB:
 // this adds one asset of filler data the app never reads. Change PAD_MB to make the app bigger or smaller
 // (0 = no filler).
-// Keeps the app at about the size asked for; lowered as real content (the AI model and engine) was added
-val PAD_MB = 57
+// Set to the byte so the signed Play Store file (AAB) is exactly 80,000,000 bytes (shown as 80 MB on phones).
+// When the app's real content changes, measure the signed AAB and change this by the difference.
+val PAD_BYTES = 57_124_366L
 
 abstract class PadAssetTask : DefaultTask() {
     @get:OutputDirectory
     abstract val outputDir: DirectoryProperty
 
     @get:Input
-    abstract val sizeMb: Property<Int>
+    abstract val sizeBytes: Property<Long>
 
     @TaskAction
     fun write() {
         val dir = outputDir.get().asFile
         dir.deleteRecursively()
         dir.mkdirs()
-        val mb = sizeMb.get()
-        if (mb <= 0) return
+        val total = sizeBytes.get()
+        if (total <= 0L) return
         // Random bytes don't compress, so the download really is this big. Fixed seed = same file every build.
         val rnd = Random(20261204L)
         val buf = ByteArray(1 shl 20)
         File(dir, "pack.bin").outputStream().buffered().use { out ->
-            repeat(mb) {
+            var left = total
+            while (left > 0L) {
                 rnd.nextBytes(buf)
-                out.write(buf)
+                val n = minOf(left, buf.size.toLong()).toInt()
+                out.write(buf, 0, n)
+                left -= n
             }
         }
     }
@@ -174,7 +178,7 @@ val policyAsset = tasks.register<PolicyAssetTask>("generatePolicyAsset") {
 }
 
 val padAsset = tasks.register<PadAssetTask>("generatePadAsset") {
-    sizeMb.set(PAD_MB)
+    sizeBytes.set(PAD_BYTES)
     outputDir.set(layout.buildDirectory.dir("generated/padAsset"))
 }
 

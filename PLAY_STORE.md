@@ -5,11 +5,11 @@ Everything you need to copy-paste into Play Console.
 ---
 
 ## 1. Upload file
-- **File:** `StorageCompressor-3.4.0-signed.aab` (signed with your upload key)
+- **File:** `StorageCompressor-3.4.1-signed.aab` (signed with your upload key)
 - This file still shows **Google's test ads**: fine for internal and closed testing. For **production**, send your 4 AdMob IDs (section 4) and use the build made with them.
 - When Play Console asks about app signing, choose **"Use Google-generated key" (Play App Signing)**. Your `spacebachao-upload.jks` stays as the *upload* key.
 - **Package name:** `com.spacebachao.app` (can never change, users never see it)
-- **Version:** 3.4.0 (versionCode 36). Every new upload needs a higher versionCode.
+- **Version:** 3.4.1 (versionCode 37). Every new upload needs a higher versionCode.
 
 ---
 
@@ -162,7 +162,7 @@ Two ways, use both:
 ## 5. Release steps (in order)
 1. Play Console → Create app → name, language English, App, Free → accept.
 2. Fill **App content** (section 4) and **Store listing** (section 2). Set up the **payments profile** and create the **Pro subscription** (section 3) after the first upload.
-3. **Testing → Internal testing** → Create release → upload `StorageCompressor-3.4.0-signed.aab` → add your own email as tester → roll out. Install it from the test link and try everything once, including buying Pro as a license tester.
+3. **Testing → Internal testing** → Create release → upload `StorageCompressor-3.4.1-signed.aab` → add your own email as tester → roll out. Install it from the test link and try everything once, including buying Pro as a license tester.
 4. **Testing → Closed testing** (needed for personal developer accounts made after 13 Nov 2023): create a track, add **at least 12 testers** (their Gmail addresses), upload the same AAB, roll out, and send them the opt-in link. They must **stay opted in for 14 days in a row**. Give them the coupon code so they can use Pro. Try not to upload new builds during these 14 days.
 5. After 14 days: **Dashboard → Apply for production access** and answer the questions about your test (what testers did, what you fixed, why the app is ready).
 6. Once approved: send your 4 AdMob IDs, get the production AAB (higher versionCode, real ads), then **Production → Create release** → upload it → submit for review.
